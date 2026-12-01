@@ -120,7 +120,7 @@ class Expression(object):
     - :func:`~cpmpy.expressions.core.Expression.is_bool`:               whether its return type is Boolean
     - :func:`~cpmpy.expressions.core.Expression.value`:                 the value of the expression, default None
     - :func:`implies(x) <cpmpy.expressions.core.Expression.implies>`:   logical implication of this expression towards `x`
-    - :func:`~cpmpy.expressions.core.Expression.__repr__`:              cananical string representation of the expression
+    - :func:`~cpmpy.expressions.core.Expression.__repr__`:              canonical string representation of the expression
     - :meth:`~cpmpy.expressions.core.Expression.__str__`:               human-readable string representation of the expression, returns description if set.
     - :meth:`~cpmpy.expressions.core.Expression.set_description`:      optional custom :meth:`__str__` text (class default ``_description`` is ``None``; set on the instance when used)
     - any ``__op__`` python operator overloading
