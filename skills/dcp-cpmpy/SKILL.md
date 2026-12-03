@@ -30,8 +30,8 @@ maximised. The exact calls are in the interface file; full list:
 [API catalogue](references/api.md) and the
 [model and variable reference](https://cpmpy.readthedocs.io/en/latest/api/model.html).
 Constraints, and `model.minimize` / `model.maximize`, are integer only: a float coefficient
-in an expression fails. A float objective is `cp.FloatSum`, passed to the solver object's
-`minimize` or `maximize` (see the catalogue).
+in an expression fails. A float objective is still `minimize` or `maximize`, with a
+`cp.FloatSum` argument, on the solver object (`s.minimize(fs)`). See the catalogue.
 
 **Readable models.** Write for a student reading the model for the first time, in the words
 of the problem statement, not of the API:

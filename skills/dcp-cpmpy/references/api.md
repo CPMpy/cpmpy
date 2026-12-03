@@ -53,4 +53,4 @@ Names below are the public modelling API (`import cpmpy as cp`). Full signatures
 | `cp.Among(arr, vals)` | how many entries of `arr` take a value in `vals` |
 | `cp.NValue(arr)` / `cp.NValueExcept(arr, n)` | number of distinct values, optionally ignoring `n` |
 | `cp.BoolVal(arg)` | wrap a Python or NumPy Boolean as an expression |
-| `cp.FloatSum(coeffs, vars, const=0.0)` | objective-only weighted sum with float coefficients. Not an expression: pass it to a solver object's `minimize` / `maximize` (OR-Tools, MiniZinc, Z3, Hexaly, and the MIP solvers). `model.minimize` rejects it, and it cannot be nested in a constraint. After solving, read `obj.value()`; `objective_value()` is `None` when the optimum is not integral |
+| `cp.FloatSum(coeffs, vars, const=0.0)` | objective-only weighted sum with float coefficients. Call `s.minimize(fs)` or `s.maximize(fs)` on a solver object (OR-Tools, MiniZinc, Z3, Hexaly, and the MIP solvers). `model.minimize(fs)` rejects it, because a `FloatSum` is not an expression and cannot be nested in a constraint. After solving, read `fs.value()`; `objective_value()` is `None` when the optimum is not integral |

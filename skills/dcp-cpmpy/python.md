@@ -69,8 +69,13 @@ Full list: [API catalogue](references/api.md) and the
 | minimise / maximise | [`model.minimize(expr)` / `model.maximize(expr)`](https://cpmpy.readthedocs.io/en/latest/api/model.html) |
 
 Operators on expressions: comparisons `== != < <= > >=`; arithmetic `+ - * // % **` and unary
-`-`; logic `& | ~ ^`, `a.implies(b)`. Integer only: a float anywhere fails (see
-[Common issues](#common-issues)).
+`-`; logic `& | ~ ^`, `a.implies(b)`. `//` and `%` are integer division toward zero and its
+remainder (the sign of `%` follows the dividend), which differs from Python floor division
+when an argument is negative. `**` needs a non-negative integer constant as exponent.
+Constraints are integer only: a float coefficient fails (see [Common issues](#common-issues)).
+A float objective is still `minimize` or `maximize`, with a `cp.FloatSum` argument, on the
+solver object (`s.minimize(fs)`). `model.minimize` only accepts an integer expression. See the
+[API catalogue](references/api.md).
 
 **Naming.** `cp.max` and `cp.min` are the expression-aware forms of `cp.Maximum` and
 `cp.Minimum`: `cp.max(x)` and `cp.Maximum(x)` build the same expression, printed as
@@ -208,7 +213,7 @@ Each folder under `assets/` is a standalone program with a README:
 | `ValueError: operands could not be broadcast together` | mismatched shapes in `*` | match the shapes; NumPy broadcasting rules apply |
 | `NotSupportedError: Specify the solver when using kwargs` | `solve(time_limit=...)` without `solver=` | `solve(solver="ortools", time_limit=...)` |
 | `AttributeError` from `DirectConstraint` | name is not a native method of the solver | use the native name, e.g. `"AddAllDifferent"` for OR-Tools |
-| `TypeError: Multiplication does not support float constants` | a float coefficient, also inside a NumPy float array | scale to integers |
+| `TypeError: Multiplication does not support float constants` | a float coefficient, also inside a NumPy float array | scale the constraint to integers; a float objective is `s.minimize(cp.FloatSum(...))` on the solver, see the [API catalogue](references/api.md) |
 | Job-shop or machine schedule with no valid solution, or every task disjoint | one `NoOverlap` over all tasks | one `NoOverlap` per machine, see [Scheduling and objectives](#scheduling-and-objectives) |
 | Colour count is one less than expected | `minimize(cp.max(colour))` gives the largest label | minimise `cp.NValue(colour)` or report `max + 1` |
 | `NotSupportedError: OR-tools does not support finding all optimal solutions` | `solveAll` on a model with an objective | move the objective to a constraint, see [All solutions](#all-solutions) |
