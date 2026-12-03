@@ -1250,3 +1250,78 @@ def test_internal_nd_element_comparison_fallback(invalid):
     assert writer._element_comparison(parent, _node('==', element, 1),
                                       {id(row): 'row', id(col): 'col'}) is False
     assert len(parent) == 0
+
+
+# Integration regressions: negated Boolean views and vectorized constraints.
+@pytest.mark.parametrize("kind", ["not", "or", "contradiction"])
+def test_negated_boolean_view_export(tmp_path, kind):
+    a, b = cp.boolvar(shape=2, name="b")
+    constraints = {"not": [~a, b], "or": [a | ~b, a],
+                   "contradiction": [a, ~a, b]}[kind]
+    path = tmp_path / "negated.xml"
+    write_xcsp3(cp.Model(constraints), path)
+    root = ET.parse(path).getroot()
+    ids = [v.get("id") for v in root.findall("./variables/var")]
+    assert len(ids) == len(set(ids)) == 2
+    expressions = [e.text for e in root.findall("./constraints/intension")]
+    names = writer._identifier_map(list(writer.get_variables(constraints)))
+    aid, bid = names[id(a)], names[id(b)]
+    expected = {
+        "not": [f"eq({aid},0)", f"eq({bid},1)"],
+        "or": [f"or({aid},not({bid}))", f"eq({aid},1)"],
+        "contradiction": [f"eq({aid},1)", f"eq({aid},0)", f"eq({bid},1)"],
+    }
+    assert expressions == expected[kind]
+    assert all("~" not in identifier for identifier in ids)
+
+
+@pytest.mark.parametrize("kind", ["cumulative", "no_overlap"])
+def test_vectorized_scheduling_constraints(tmp_path, kind):
+    s = cp.intvar(0, 4, shape=3, name="s")
+    e = cp.intvar(0, 6, shape=3, name="e")
+    g = (cp.Cumulative(s, [2]*3, e, [1]*3, 1) if kind == "cumulative"
+         else cp.NoOverlap(s, [2]*3, e))
+    path = tmp_path / "schedule.xml"
+    write_xcsp3(cp.Model(g, e == s + 2), path)
+    root = ET.parse(path).getroot()
+    assert root.find("./constraints/" + ("cumulative" if kind == "cumulative" else "noOverlap")) is not None
+    assert len(root.findall("./variables/var")) == 6
+    assert len(root.findall("./constraints/intension")) == 6
+
+
+def test_nested_constraint_arrays(tmp_path):
+    x = cp.intvar(0, 4, shape=(2, 2), name="x")
+    model = cp.Model()
+    model.constraints = [[x >= 1], (x <= 3,)]
+    path = tmp_path / "nested.xml"
+    write_xcsp3(model, path)
+    root = ET.parse(path).getroot()
+    assert len(root.findall("./variables/var")) == 4
+    assert len(root.findall("./constraints/intension")) == 8
+
+
+@pytest.mark.parametrize("negated", [False, True])
+def test_top_level_boolean_literal(tmp_path, negated):
+    b = cp.boolvar(name="flag")
+    path = tmp_path / "literal.xml"
+    write_xcsp3(cp.Model(~b if negated else b), path)
+    root = ET.parse(path).getroot()
+    assert root.find("./constraints/intension").text == f"eq(flag,{int(not negated)})"
+    assert root.find("./variables/var").get("id") == "flag"
+
+
+def test_top_level_boolean_equivalence(tmp_path):
+    a, b = cp.boolvar(shape=2, name="b")
+    path = tmp_path / "equivalence.xml"
+    write_xcsp3(cp.Model(a == b, a), path)
+    root = ET.parse(path).getroot()
+    assert [e.text for e in root.findall("./constraints/intension")] == [
+        "eq(v_0,v_1)", "eq(v_0,1)"]
+
+
+def test_nested_boolean_literals_unchanged():
+    a, b = cp.boolvar(shape=2, name="b")
+    names = {id(a): "a", id(b): "b"}
+    assert writer._expr(a, names) == "a"
+    assert writer._expr(~b, names) == "not(b)"
+    assert writer._expr(a | ~b, names) == "or(a,not(b))"

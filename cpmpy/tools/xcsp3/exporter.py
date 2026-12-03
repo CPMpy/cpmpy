@@ -8,6 +8,7 @@ import xml.etree.ElementTree as ET
 
 import numpy as np
 from cpmpy.transformations.get_variables import get_variables
+from cpmpy.expressions.variables import NegBoolView, _BoolVarImpl
 
 _SIMPLE_ID = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
 _BINARY = {"==": "eq", "!=": "ne", "<": "lt", "<=": "le", ">": "gt", ">=": "ge",
@@ -19,7 +20,7 @@ _GLOBAL = {"alldifferent": "allDifferent", "allequal": "allEqual"}
 
 
 def _is_variable(expr):
-    return (hasattr(expr, "lb") and hasattr(expr, "ub")
+    return (not isinstance(expr, NegBoolView) and hasattr(expr, "lb") and hasattr(expr, "ub")
             and hasattr(expr, "name") and not hasattr(expr, "args"))
 
 
@@ -65,6 +66,8 @@ class _VariableRegistry(dict):
 
 
 def _expr(expr, names):
+    if isinstance(expr, NegBoolView):
+        return f"not({_expr(expr._bv, names)})"
     if isinstance(expr, (bool, np.bool_)):
         return "1" if expr else "0"
     if isinstance(expr, (int, np.integer)):
@@ -455,6 +458,17 @@ def _sum_condition(parent, terms, operator, rhs, names, coefficients=None):
     ET.SubElement(elt, "condition").text = f"({operator},{_expr(rhs,names)})"
 
 
+def _flatten_constraints(constraints):
+    """Flatten only top-level constraint containers, not expression arguments."""
+    for constraint in constraints:
+        if isinstance(constraint, np.ndarray):
+            yield from _flatten_constraints(constraint.flat)
+        elif isinstance(constraint, (list, tuple)):
+            yield from _flatten_constraints(constraint)
+        else:
+            yield constraint
+
+
 def _decomposed_constraint(parent, constraint, names):
     """Export a decomposition, including its auxiliary defining constraints.
 
@@ -465,6 +479,8 @@ def _decomposed_constraint(parent, constraint, names):
         decomposed, defining = constraint.decompose()
     except (AttributeError, NotImplementedError) as exc:
         raise NotImplementedError(f"Cannot export {constraint.name}") from exc
+    decomposed = list(_flatten_constraints(decomposed))
+    defining = list(_flatten_constraints(defining))
     if defining and not isinstance(names, _VariableRegistry):
         raise NotImplementedError(f"{constraint.name} needs auxiliary variables")
     if isinstance(names, _VariableRegistry):
@@ -686,6 +702,13 @@ def _element_comparison(parent, constraint, names):
 
 
 def _constraint(parent, constraint, names):
+    # A standalone Boolean literal is a constraint, not a numeric term.
+    if isinstance(constraint, NegBoolView):
+        ET.SubElement(parent, "intension").text = f"eq({_expr(constraint._bv, names)},0)"
+        return
+    if isinstance(constraint, _BoolVarImpl):
+        ET.SubElement(parent, "intension").text = f"eq({_expr(constraint, names)},1)"
+        return
     name = getattr(constraint, "name", None)
     # The XCSP3 importer represents a negative extension as ~cp.Table(...).
     # Serialize that form as a native conflicts table rather than trying to
@@ -843,7 +866,7 @@ def write_xcsp3(model, destination):
     Unsupported constructs raise NotImplementedError before the file is written.
     CPMpy array-element names are mapped to valid independent XCSP3 IDs.
     """
-    constraints = list(model.constraints)
+    constraints = list(_flatten_constraints(model.constraints))
     objective = model.objective_ if model.has_objective() else None
     expressions = constraints + ([objective] if objective is not None else [])
     variables = list(get_variables(expressions))
