@@ -18,7 +18,7 @@ computed until the model is solved.
 ## Contents
 - [Modelling](#modelling) · [Solving](#solving) · [All solutions](#all-solutions)
 - [Common issues](#common-issues) · [Further reading](#further-reading)
-- Interface in [Python](interfaces/python.md); sources in [sources.md](sources.md)
+- Interface in [Python](python.md); sources in [sources.md](sources.md)
 
 ## Modelling
 
@@ -26,7 +26,7 @@ Integer and Boolean variables (scalar or arrays), constraints from comparisons, 
 logic operators, reification and implication, and global constraints (all different, element,
 table, cumulative, no-overlap, number of distinct values) and functions (sum, absolute value,
 max, min). One objective, minimised or maximised. The exact calls are in the interface file;
-full list: [API catalogue](references/python/api.md) and the
+full list: [API catalogue](references/api.md) and the
 [model and variable reference](https://cpmpy.readthedocs.io/en/latest/api/model.html).
 Integer only: a float coefficient anywhere fails. Some solvers, like OR-Tools, do support floats in the objective expression.
 
@@ -70,7 +70,7 @@ Status values: [solver interface](https://cpmpy.readthedocs.io/en/latest/api/sol
 | `UNKNOWN` | limit reached with no solution found |
 
 Satisfaction problems report `FEASIBLE`, not `OPTIMAL`. Solver parameters (time limit, workers,
-seed) go to the backend, which must then be named. Calls: [interfaces/python.md](interfaces/python.md#solving).
+seed) go to the backend, which must then be named. Calls: [python.md](python.md#solving).
 
 ## All solutions
 
@@ -83,7 +83,7 @@ seed) go to the backend, which must then be named. Calls: [interfaces/python.md]
 - **All optimal solutions**: solve with the objective to get the optimum, then enumerate a model
   without objective that fixes `objective == optimum`.
 
-Code: [interfaces/python.md](interfaces/python.md#all-solutions).
+Code: [python.md](python.md#all-solutions).
 [Solution enumeration](https://cpmpy.readthedocs.io/en/latest/api/model.html).
 
 ## Common issues
@@ -95,7 +95,7 @@ Code: [interfaces/python.md](interfaces/python.md#all-solutions).
 | status `FEASIBLE` on a minimisation | time limit reached | the solution is valid but not proven optimal; raise the limit |
 
 
-Issues specific to the Python API are in [interfaces/python.md](interfaces/python.md#common-issues).
+Issues specific to the Python API are in [python.md](python.md#common-issues).
 
 ## Further reading
 

@@ -1,7 +1,7 @@
 # CPMpy in Python (cpmpy)
 
 CPMpy is a Python library: the model is built from NumPy-like expressions and solved by a backend (OR-Tools CP-SAT by default).
-Shared concepts, statuses and enumeration strategy: [SKILL.md](../SKILL.md).
+Shared concepts, statuses and enumeration strategy: [SKILL.md](SKILL.md).
 
 Expressions are lazy: nothing is computed until `solve()`, so the built-in Python operators on them
 build constraints, and the Python built-ins that test truth values (`max`, `min`, `any`, `all`, `if`)
@@ -48,7 +48,7 @@ Output: `x = 5 y = 0 cost = 10`, then `status: OPTIMAL`.
 
 ## Modelling
 
-Full list: [API catalogue](../references/python/api.md) and the
+Full list: [API catalogue](references/api.md) and the
 [model and variable reference](https://cpmpy.readthedocs.io/en/latest/api/model.html).
 
 | Need | API |
@@ -123,7 +123,7 @@ also be extended after solving: `model.add(constraint)` and solve again.
 
 **Renewable resource (Cumulative).** `cp.Cumulative(start, duration, end=end, demand=demand,
 capacity=capacity)` keeps the total demand of the tasks running at any time within capacity.
-Worked example: [scheduling-cumulative](../assets/python/scheduling-cumulative/README.md).
+Worked example: [scheduling-cumulative](assets/scheduling-cumulative/README.md).
 
 **One task at a time on a machine (disjunctive).** Use one `NoOverlap` per machine, not one for
 all tasks (a single one would force every task to be disjoint from every other). Group the
@@ -141,7 +141,7 @@ for tasks in tasks_on.values():
 
 **Job order.** A job's operations run in sequence: `end[j][k] <= start[j][k + 1]`.
 **Makespan.** `makespan >= end[j][k]` for every operation, then `model.minimize(makespan)`.
-Worked example: [scheduling-jobshop](../assets/python/scheduling-jobshop/README.md).
+Worked example: [scheduling-jobshop](assets/scheduling-jobshop/README.md).
 
 **Number of distinct values (for example, colours).** `model.minimize(cp.NValue(colour))` gives
 the number of distinct values directly. The alternative `model.minimize(cp.max(colour))` gives
@@ -174,7 +174,7 @@ while model.solve():
 
 - **All optimal solutions**: solve with the objective to get `best`, then build
   `cp.Model(constraints + [objective == best])` without an objective and enumerate with
-  `solveAll`. Ready-made in [assets/all-optimal](../assets/python/all-optimal/README.md).
+  `solveAll`. Ready-made in [assets/all-optimal](assets/all-optimal/README.md).
 
 [Solution enumeration](https://cpmpy.readthedocs.io/en/latest/api/model.html).
 
@@ -185,14 +185,14 @@ Each folder under `assets/` is a standalone program with a README:
 
 | Example | Pattern |
 |---|---|
-| [satisfy-seating](../assets/python/satisfy-seating/README.md) | satisfy; `AllDifferent`, `abs`, checking the result |
-| [all-solutions](../assets/python/all-solutions/README.md) | enumerate every solution with `solveAll` |
-| [all-optimal](../assets/python/all-optimal/README.md) | every optimal solution |
-| [maximise-production](../assets/python/maximise-production/README.md) | maximise; integer vector; proven-optimal check |
-| [minimise-assignment](../assets/python/minimise-assignment/README.md) | minimise; permutation; list indexed by a variable |
-| [infeasible-pigeonhole](../assets/python/infeasible-pigeonhole/README.md) | infeasible; reading the status |
-| [scheduling-cumulative](../assets/python/scheduling-cumulative/README.md) | scheduling; `Cumulative` with `end` variables; data from a JSON file |
-| [scheduling-jobshop](../assets/python/scheduling-jobshop/README.md) | scheduling; one `NoOverlap` per machine; job order; makespan |
+| [satisfy-seating](assets/satisfy-seating/README.md) | satisfy; `AllDifferent`, `abs`, checking the result |
+| [all-solutions](assets/all-solutions/README.md) | enumerate every solution with `solveAll` |
+| [all-optimal](assets/all-optimal/README.md) | every optimal solution |
+| [maximise-production](assets/maximise-production/README.md) | maximise; integer vector; proven-optimal check |
+| [minimise-assignment](assets/minimise-assignment/README.md) | minimise; permutation; list indexed by a variable |
+| [infeasible-pigeonhole](assets/infeasible-pigeonhole/README.md) | infeasible; reading the status |
+| [scheduling-cumulative](assets/scheduling-cumulative/README.md) | scheduling; `Cumulative` with `end` variables; data from a JSON file |
+| [scheduling-jobshop](assets/scheduling-jobshop/README.md) | scheduling; one `NoOverlap` per machine; job order; makespan |
 
 
 ## Common issues
