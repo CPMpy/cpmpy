@@ -20,8 +20,6 @@ import sys
 from cpmpy import __version__
 import cpmpy as cp
 
-SKILLS_EXTRA_HINT = "cpmpy skills requires optional dependencies. Install with: pip install 'cpmpy[skills]'"
-
 SKILLS_HELP = """\
 usage: cpmpy skills [-h] [update] [library-skills args ...]
 
@@ -54,7 +52,7 @@ def run_library_skills(argv: list[str]) -> int:
     Run the library-skills CLI with ``argv``. Returns the process exit code.
     """
     if not _library_skills_available():
-        print(SKILLS_EXTRA_HINT, file=sys.stderr)
+        print("cpmpy skills requires optional dependencies. Install with: pip install 'cpmpy[skills]'", file=sys.stderr)
         return 1
 
     executable = shutil.which("library-skills")
@@ -66,13 +64,6 @@ def run_library_skills(argv: list[str]) -> int:
     return completed.returncode
 
 
-def command_skills_update(argv: list[str]) -> int:
-    """
-    ``cpmpy skills update`` → ``library-skills --yes``.
-    """
-    return run_library_skills(["--yes", *argv])
-
-
 def command_skills(argv: list[str]) -> int:
     """
     Native ``cpmpy skills`` command. ``update`` maps to ``library-skills --yes``.
@@ -81,7 +72,7 @@ def command_skills(argv: list[str]) -> int:
         print(SKILLS_HELP, end="")
         return 0
     if argv and argv[0] == "update":
-        return command_skills_update(argv[1:])
+        return run_library_skills(["--yes", *argv[1:]])
     return run_library_skills(argv)
 
 

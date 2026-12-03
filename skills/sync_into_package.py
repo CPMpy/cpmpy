@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Copy Agent Skills into the importable CPMpy package.
+Copy Agent Skills (/skills) into the CPMpy build (.agents/skills)
 
 Agent skills live in this directory (``skills/<name>/``). ``library-skills``
 only discovers ``.agents/skills/*/SKILL.md`` inside the installed package, so
