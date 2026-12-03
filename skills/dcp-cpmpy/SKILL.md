@@ -12,8 +12,24 @@ metadata:
 # CPMpy
 
 CPMpy is a modelling layer: you write NumPy-like expressions and constraints, and a
-backend solver (OR-Tools CP-SAT by default) searches. Expressions are lazy: nothing is
-computed until the model is solved.
+backend solver searches. The same model runs on constraint programming, SMT, integer
+linear programming, pseudo-Boolean and (max)SAT backends; CPMpy rewrites only the
+expressions that the chosen solver does not support. OR-Tools CP-SAT is the default and is
+installed with the package. Expressions are lazy: nothing is computed until the model
+is solved.
+
+Which solvers are available, and what each can do:
+[supported solvers](https://cpmpy.readthedocs.io/en/latest/index.html#supported-solvers).
+
+## Install
+
+```bash
+pip install cpmpy
+cpmpy version
+```
+
+Python 3.10 or newer. Other backends are extras, for example `pip install "cpmpy[z3]"`.
+`cpmpy version` prints the CPMpy version and which solver backends are installed.
 
 ## Contents
 - [Modelling](#modelling) · [Solving](#solving) · [All solutions](#all-solutions)
