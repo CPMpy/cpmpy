@@ -1,0 +1,9 @@
+# Agent skills: setup.py's build_py copies skills/<name>/ into
+# cpmpy/.agents/skills/ (see skills/sync_into_package.py). Ship the sources in
+# the sdist so a wheel built from it (uv build, python -m build, pip from PyPI
+# sdist) can run that copy.
+graft skills
+# Hidden package-data dirs are skipped unless listed: puts the generated copy
+# in the wheel.
+recursive-include cpmpy/.agents *
+global-exclude __pycache__ *.py[co]

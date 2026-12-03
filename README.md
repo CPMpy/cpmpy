@@ -7,6 +7,7 @@
 ![PyPI downloads](https://img.shields.io/pypi/dm/cpmpy?label=Pypi%20Downloads&logo=pypi&logoColor=white)
 ![Tests](https://github.com/CPMpy/cpmpy/actions/workflows/python-test.yml/badge.svg)
 ![Licence](https://img.shields.io/github/license/CPMpy/cpmpy?label=Licence)
+[![skills.sh](https://skills.sh/b/CPMpy/cpmpy)](https://skills.sh/CPMpy/cpmpy)
 </div>
 
 ---
