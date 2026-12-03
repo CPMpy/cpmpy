@@ -1,8 +1,10 @@
 from setuptools import find_packages, setup
+from setuptools.command.bdist_wheel import bdist_wheel as _bdist_wheel
 from setuptools.command.build_py import build_py as _build_py
 import codecs
 import importlib.util
 import os.path
+import shutil
 
 def _load_sync_skills():
     """
@@ -15,6 +17,21 @@ def _load_sync_skills():
     return module.sync_skills
 
 
+def _remove_staged_skills(cmd):
+    """
+    Drop the skill copy that setuptools stages under build/lib.
+
+    library-skills scans the whole checkout for ``.agents/skills`` and skips a
+    skill name when it finds more than one directory. The source copy in
+    ``cpmpy/.agents/skills`` is the one editable installs should discover; the
+    staged copy is only needed while the wheel is being packed.
+    """
+    build = cmd.get_finalized_command("build")
+    staged = os.path.join(build.build_lib, "cpmpy", ".agents")
+    if os.path.isdir(staged):
+        shutil.rmtree(staged)
+
+
 class build_py(_build_py):
     """
     Copy authored skills/ into cpmpy/.agents/skills/ before packaging.
@@ -23,6 +40,12 @@ class build_py(_build_py):
     def run(self):
         _load_sync_skills()()
         super().run()
+
+
+class bdist_wheel(_bdist_wheel):
+    def run(self):
+        super().run()
+        _remove_staged_skills(self)
 
 def read(rel_path):
     here = os.path.abspath(os.path.dirname(__file__))
@@ -120,6 +143,7 @@ setup(
     },
     cmdclass={
         "build_py": build_py,
+        "bdist_wheel": bdist_wheel,
     },
     entry_points={
         'console_scripts': [

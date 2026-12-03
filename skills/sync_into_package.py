@@ -55,7 +55,12 @@ def sync_skills(
 
     copied: list[str] = []
     for skill in iter_skill_dirs(src_dir):
-        shutil.copytree(skill, dest_dir / skill.name)
+        shutil.copytree(
+            skill,
+            dest_dir / skill.name,
+            # evals/ are for developing the skill, not for shipping it
+            ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "evals"),
+        )
         copied.append(skill.name)
 
     return copied
