@@ -1,8 +1,8 @@
 ---
 name: cpmpy-model
-description: CPMpy is a Python constraint modelling library for constraint programming and optimisation, solved by OR-Tools CP-SAT by default (Python package cpmpy). Use when writing, debugging or explaining CPMpy models, or when the user has chosen CPMpy for scheduling, assignment, packing, sequencing or other combinatorial problems.
+description: CPMpy is a Python constraint modelling library (Python package cpmpy) for constraint satisfaction and optimisation, solved by OR-Tools CP-SAT by default, transparently supporting many alternative solver backends across CP, SMT, ILP, PB and (max)SAT . Use when writing, debugging or explaining CPMpy models, or when the user has chosen CPMpy for scheduling, assignment, packing, sequencing or other combinatorial problems.
 license: Apache-2.0
-compatibility: Python 3.10+ and cpmpy >=1.0.0. Other solvers need their own packages through extras.
+compatibility: Python 3.10+. Solver backends other than OR-Tools need their own packages through extras.
 metadata:
   author: CPMpy team
   domain: constraint-programming
