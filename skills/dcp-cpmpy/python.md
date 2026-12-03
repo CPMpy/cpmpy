@@ -21,11 +21,14 @@ do not work.
 
 ```bash
 pip install cpmpy
-python3 -c "import cpmpy; print(cpmpy.__version__)"
+cpmpy version
 ```
 
 Python 3.10 or newer. OR-Tools is installed with CPMpy and is the default solver; no
 licence or account is needed. Other backends come as extras, e.g. `pip install "cpmpy[z3]"`.
+`cpmpy version` prints the library version and which solver backends are installed.
+Which solvers exist and what each can do:
+[supported solvers](https://cpmpy.readthedocs.io/en/latest/index.html#supported-solvers).
 Details: [CPMpy documentation](https://cpmpy.readthedocs.io/en/latest/) and the
 [installation notes in the README](https://github.com/CPMpy/cpmpy/blob/master/README.md).
 
