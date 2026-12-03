@@ -36,26 +36,6 @@ def iter_skill_dirs(src_dir: Path) -> list[Path]:
     return skills
 
 
-def iter_generated_ref_files(src_dir: Path) -> list[Path]:
-    """Return existing ``references/*.generated.md`` files under skill directories."""
-    found: list[Path] = []
-    if not src_dir.is_dir():
-        return found
-    for path in sorted(src_dir.rglob("*.generated.md")):
-        if path.is_file() and path.parent.name == "references":
-            found.append(path)
-    return found
-
-
-def clean_generated_refs(src_dir: Path) -> list[Path]:
-    """Delete generated skill reference files under ``src_dir``. Returns removed paths."""
-    removed: list[Path] = []
-    for path in iter_generated_ref_files(src_dir):
-        path.unlink()
-        removed.append(path)
-    return removed
-
-
 def sync_skills(
     src: Path | str | None = None,
     dest: Path | str | None = None,
@@ -64,8 +44,7 @@ def sync_skills(
     Copy each ``skills/<name>/`` directory that contains a ``SKILL.md``.
 
     Wipes ``dest`` first so removed skills do not linger. Returns the names of
-    skill directories that were copied. Generated ``*.generated.md`` files are
-    included when present (they are committed under ``skills/``).
+    skill directories that were copied.
     """
     src_dir = Path(src) if src is not None else DEFAULT_SRC
     dest_dir = Path(dest) if dest is not None else DEFAULT_DEST
