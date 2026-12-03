@@ -1,7 +1,7 @@
-# CPMpy 1.0.0: constraint and function catalogue
+# Constraint and function catalogue
 
-Checked against the installed `cpmpy` 1.0.0: every name below resolves in the `cpmpy`
-namespace. Full signatures: [global constraints](https://cpmpy.readthedocs.io/en/latest/api/expressions/globalconstraints.html),
+Names below are the public modelling API (`import cpmpy as cp`). Full signatures:
+[global constraints](https://cpmpy.readthedocs.io/en/latest/api/expressions/globalconstraints.html),
 [global functions](https://cpmpy.readthedocs.io/en/latest/api/expressions/globalfunctions.html).
 
 ## Global constraints
@@ -21,10 +21,12 @@ namespace. Full signatures: [global constraints](https://cpmpy.readthedocs.io/en
 | `cp.IfThenElse(cond, if_true, if_false)` | all three are Boolean expressions |
 | `cp.InDomain(expr, domain)` | non-interval domain for an expression |
 | `cp.Xor(arg_list)` | exclusive or |
-| `cp.Cumulative(start, duration, end=None, demand=None, capacity=None)` | resource capacity is never exceeded |
+| `cp.Cumulative(start, duration, end=None, demand=None, capacity=None)` | resource capacity is never exceeded; a zero-duration task uses no resource |
 | `cp.CumulativeOptional(..., is_present=None)` | `Cumulative` with optional tasks |
-| `cp.NoOverlap(start, duration, end=None)` | intervals do not overlap |
+| `cp.NoOverlap(start, duration, end=None)` | intervals do not overlap; a zero-duration task overlaps nothing |
 | `cp.NoOverlapOptional(..., is_present=None)` | `NoOverlap` with optional tasks |
+| `cp.Reservoir(start, demand, min_capacity, max_capacity)` | reservoir level stays within the given bounds; `demand` is integer constants (positive produces, negative consumes); the bounds must contain 0; events at the same time are applied together |
+| `cp.ReservoirOptional(start, demand, min_capacity, max_capacity, is_present)` | `Reservoir` where only events with `is_present` change the level |
 | `cp.Precedence(vars, precedence)` | values must appear in the given order |
 | `cp.GlobalCardinalityCount(vars, vals, occ)` | each `vals[i]` occurs `occ[i]` times |
 | `cp.Increasing(array)` / `cp.IncreasingStrict(array)` | non-decreasing / strictly increasing |
@@ -41,8 +43,14 @@ namespace. Full signatures: [global constraints](https://cpmpy.readthedocs.io/en
 |---|---|
 | `cp.Minimum(arg_list)` / `cp.Maximum(arg_list)` | minimum / maximum of the arguments; `cp.min` / `cp.max` build the same expressions and also accept several arguments |
 | `cp.Abs(expr)` | absolute value (`cp.abs` is the same) |
+| `cp.Multiplication(x, y)` | product; writing `x * y` builds the same expression |
+| `cp.Division(x, y)` | integer division toward zero; `x // y` builds it. With negative arguments this differs from Python floor division |
+| `cp.Modulo(x, y)` | remainder of that division; `x % y` builds it; the sign follows `x` |
+| `cp.Power(base, exponent)` | `base ** exponent`; the exponent is a non-negative integer constant |
 | `cp.Element(arr, idx)` | `arr[idx]`; prefer writing `arr[idx]` directly |
+| `cp.NDElement(arr, indices)` | index a multi-dimensional array; prefer writing `arr[i, j, ...]` |
 | `cp.Count(arr, val)` | how many entries of `arr` equal `val` |
 | `cp.Among(arr, vals)` | how many entries of `arr` take a value in `vals` |
 | `cp.NValue(arr)` / `cp.NValueExcept(arr, n)` | number of distinct values, optionally ignoring `n` |
 | `cp.BoolVal(arg)` | wrap a Python or NumPy Boolean as an expression |
+| `cp.FloatSum(coeffs, vars, const=0.0)` | objective-only weighted sum with float coefficients. Not an expression: pass it to a solver object's `minimize` / `maximize` (OR-Tools, MiniZinc, Z3, Hexaly, and the MIP solvers). `model.minimize` rejects it, and it cannot be nested in a constraint. After solving, read `obj.value()`; `objective_value()` is `None` when the optimum is not integral |

@@ -24,11 +24,14 @@ computed until the model is solved.
 
 Integer and Boolean variables (scalar or arrays), constraints from comparisons, arithmetic and
 logic operators, reification and implication, and global constraints (all different, element,
-table, cumulative, no-overlap, number of distinct values) and functions (sum, absolute value,
-max, min). One objective, minimised or maximised. The exact calls are in the interface file;
-full list: [API catalogue](references/api.md) and the
+table, cumulative, reservoir, no-overlap, number of distinct values) and functions (sum,
+absolute value, max, min, product, division, modulo, power). One objective, minimised or
+maximised. The exact calls are in the interface file; full list:
+[API catalogue](references/api.md) and the
 [model and variable reference](https://cpmpy.readthedocs.io/en/latest/api/model.html).
-Integer only: a float coefficient anywhere fails. Some solvers, like OR-Tools, do support floats in the objective expression.
+Constraints, and `model.minimize` / `model.maximize`, are integer only: a float coefficient
+in an expression fails. A float objective is `cp.FloatSum`, passed to the solver object's
+`minimize` or `maximize` (see the catalogue).
 
 **Readable models.** Write for a student reading the model for the first time, in the words
 of the problem statement, not of the API:
