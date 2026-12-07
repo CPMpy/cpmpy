@@ -360,6 +360,9 @@ class _NumVarImpl(Expression):
     def _format(self, canonical: bool) -> str:
         return self.name
 
+    def __repr__(self) -> str:  # shortcut, avoids extra call to self._format
+        return self.name
+
     # for sets/dicts. Because names are unique, so is the str repr
     def __hash__(self) -> int:
         return hash(self.name)
@@ -458,7 +461,7 @@ class NegBoolView(_BoolVarImpl):
         self._bv.clear()
 
     def _format(self, canonical: bool) -> str:
-        return f"~{self._bv.name}"
+        return f"~{self._bv._format(canonical)}"
 
     def __invert__(self) -> Expression:
         return self._bv
