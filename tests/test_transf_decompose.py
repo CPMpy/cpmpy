@@ -95,18 +95,18 @@ class TestTransfDecomp:
 
         cons = [cp.min(ivs) == cp.max(ivs)]
         assert set(map(str,decompose_in_tree(cons, supported={"min"}))) == \
-                         {"(min(x,y,z)) == (IV0)", "or((IV0) <= (x), (IV0) <= (y), (IV0) <= (z))", "(IV0) >= (x)", "(IV0) >= (y)", "(IV0) >= (z)"}
+                         {"(min(x, y, z)) == (IV0)", "or((IV0) <= (x), (IV0) <= (y), (IV0) <= (z))", "(IV0) >= (x)", "(IV0) >= (y)", "(IV0) >= (z)"}
 
         assert set(map(str,decompose_in_tree(cons, supported={"max"}))) == \
-                         {"(IV1) == (max(x,y,z))", "or((IV1) >= (x), (IV1) >= (y), (IV1) >= (z))", "(IV1) <= (x)", "(IV1) <= (y)", "(IV1) <= (z)"}
+                         {"(IV1) == (max(x, y, z))", "or((IV1) >= (x), (IV1) >= (y), (IV1) >= (z))", "(IV1) <= (x)", "(IV1) <= (y)", "(IV1) <= (z)"}
 
         # numerical in non-comparison context
         cons = [cp.AllEqual([cp.min(ivs[:-1]),ivs[-1]])]
         assert set(map(str,decompose_in_tree(cons, supported={"allequal"}))) == \
-                         {"allequal(IV2,z)", "((IV2) >= (x)) or ((IV2) >= (y))", "(IV2) <= (x)", "(IV2) <= (y)"}
+                         {"allequal(IV2, z)", "((IV2) >= (x)) or ((IV2) >= (y))", "(IV2) <= (x)", "(IV2) <= (y)"}
 
         assert str(decompose_in_tree(cons, supported={"min"})) == \
-                         "[(min(x,y)) == (z)]"
+                         "[(min(x, y)) == (z)]"
 
     def test_decompose_allequal_reified(self):
         # nested AllEqual decomposition can leave not(...) (e.g. False == (a|b)); must be pushed down
@@ -150,14 +150,14 @@ class TestTransfDecomp:
 
         cons = MyGlobal1([x])
         assert set(map(str,decompose_in_tree([cons], supported={"myglobalfunc","max"}))) == \
-                            {'(myglobalfunc(x[0],x[1])) + 5 <= 0',
-                             'max(x[0],x[1]) == 1',
+                            {'(myglobalfunc(x[0], x[1])) + 5 <= 0',
+                             'max(x[0], x[1]) == 1',
                              '(x[0]) + (x[1]) >= 3'}
 
         # decompose all
         assert set(map(str, decompose_in_tree([cons], supported={"max"}))) == \
                             {'((x[0]) + (x[1])) + 5 <= 0',
-                             'max(x[0],x[1]) == 1',
+                             'max(x[0], x[1]) == 1',
                              '(x[0]) + (x[1]) >= 3',
                              'x[0] != 0'}
 
@@ -166,11 +166,11 @@ class TestTransfDecomp:
 
         cons = bv == MyGlobal1([x])
         assert set(map(str, decompose_in_tree([cons], supported={"myglobalfunc", "max"}))) == \
-                            {'(bv) == (((myglobalfunc(x[0],x[1])) + 5 <= 0) and (max(x[0],x[1]) == 1))',
+                            {'(bv) == (((myglobalfunc(x[0], x[1])) + 5 <= 0) and (max(x[0], x[1]) == 1))',
                              '(x[0]) + (x[1]) >= 3'}
 
         assert set(map(str, decompose_in_tree([cons], supported={"max"}))) == \
-                            {'(bv) == ((((x[0]) + (x[1])) + 5 <= 0) and (max(x[0],x[1]) == 1))',
+                            {'(bv) == ((((x[0]) + (x[1])) + 5 <= 0) and (max(x[0], x[1]) == 1))',
                              '(x[0]) + (x[1]) >= 3',
                              'x[0] != 0'}
 
@@ -411,7 +411,7 @@ class TestTransfDecomp:
         assert str(decompose_in_tree(cons, supported=supported, supported_reified=half_reified)) == str(cons)
         cons = [cp.AllEqual(ivs[:2]).implies(alldiff)]
         assert str(decompose_in_tree(cons, supported=supported, supported_half_reified=half_reified)) == \
-               "[((x) == (y)) -> (alldifferent(x,y,z))]"
+               "[((x) == (y)) -> (alldifferent(x, y, z))]"
         # supported_reified does not imply supported_half_reified
         cons = [bv.implies(alldiff)]
         assert str(decompose_in_tree(cons, supported=supported, supported_reified=half_reified)) == \
@@ -424,17 +424,17 @@ class TestTransfDecomp:
         # unsupported globals in the condition or in the arguments are decomposed, the half-reified global is kept
         cons = [bv.implies(cp.AllDifferent([cp.max([x, y]), y, z]))]
         decomposed = decompose_in_tree(cons, supported={"alldifferent"}, supported_half_reified={"alldifferent"})
-        assert str(decomposed[0]) == "(bv) -> (alldifferent(IV0,y,z))"
+        assert str(decomposed[0]) == "(bv) -> (alldifferent(IV0, y, z))"
         assert all(not isinstance(e, GlobalFunction) for c in decomposed for e in flatlist(c.args))
 
         # a condition that is not a Boolean variable is decomposed in place, flattening then replaces it by a variable
         cons = [cp.AllEqual([x, y]).implies(cp.AllDifferent([x, y, z]))]
         decomposed = decompose_in_tree(cons, supported={"alldifferent"}, supported_half_reified={"alldifferent"})
-        assert str(decomposed) == "[((x) == (y)) -> (alldifferent(x,y,z))]"
-        assert str(flatten_constraint(decomposed)) == "[(BV0) -> (alldifferent(x,y,z)), ((x) == (y)) == (BV0)]"
+        assert str(decomposed) == "[((x) == (y)) -> (alldifferent(x, y, z))]"
+        assert str(flatten_constraint(decomposed)) == "[(BV0) -> (alldifferent(x, y, z)), ((x) == (y)) == (BV0)]"
         cons = [(cp.AllEqual([x, y]) | bv).implies(cp.AllDifferent([x, y, z]))]
         decomposed = decompose_in_tree(cons, supported={"alldifferent"}, supported_half_reified={"alldifferent"})
-        assert str(flatten_constraint(decomposed)) == "[(BV2) -> (alldifferent(x,y,z)), ((x) == (y)) == (BV1), ((BV1) or (bv)) == (BV2)]"
+        assert str(flatten_constraint(decomposed)) == "[(BV2) -> (alldifferent(x, y, z)), ((x) == (y)) == (BV1), ((BV1) or (bv)) == (BV2)]"
 
         # also when the half-reified global is created by another decomposition
         class MyHalfReifGlobal(GlobalConstraint):
@@ -447,7 +447,7 @@ class TestTransfDecomp:
 
         cons = [MyHalfReifGlobal(bv, [x, y, z])]
         decomposed = decompose_in_tree(cons, supported={"alldifferent"}, supported_half_reified={"alldifferent"})
-        assert str(decomposed) == "[(bv) -> (alldifferent(x,y,z))]"
+        assert str(decomposed) == "[(bv) -> (alldifferent(x, y, z))]"
 
         # and through decompose_linear
         cons = [bv.implies(cp.AllDifferent([x, y, z]))]

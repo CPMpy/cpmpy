@@ -6,8 +6,8 @@ import numpy as np
 from cpmpy.expressions.variables import boolvar, intvar, cpm_array
 from cpmpy.expressions.globalfunctions import Maximum, Abs
 from cpmpy.expressions.variables import NDVarArray
-from cpmpy.expressions.core import Comparison, Operator, Expression
-from cpmpy.expressions.utils import eval_comparison, get_bounds, format_arg
+from cpmpy.expressions.core import Comparison, Operator, Expression, format_arg
+from cpmpy.expressions.utils import eval_comparison, get_bounds
 
 from cpmpy.exceptions import MinizincNameException, NotSupportedError, TypeError as CPMpyTypeError
 

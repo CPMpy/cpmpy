@@ -143,7 +143,7 @@ class TestMUS:
         soft = [cons, x[0] == x[1], x[1] == x[2]]
 
         self._test_mus(soft, hard=[], solver=solver, variant=variant,
-                       verify_func=lambda ms: len(set(ms)) == 2 and "DummyAllDiff(x[0],x[1],x[2])" in set(map(str, ms)))
+                       verify_func=lambda ms: len(set(ms)) == 2 and "DummyAllDiff(x[0], x[1], x[2])" in set(map(str, ms)))
 
 
     @pytest.mark.parametrize("variant", ALL)
