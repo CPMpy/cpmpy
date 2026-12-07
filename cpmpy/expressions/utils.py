@@ -177,7 +177,10 @@ def format_arg(arg: Any, canonical: bool) -> str:
     if isinstance(arg, (list, tuple, np.ndarray)):
         return "[" + ", ".join(format_arg(a, canonical) for a in arg) + "]"
     if isinstance(arg, np.generic):
-        return str(arg.item())
+        if canonical:
+            return repr(arg.item())
+        else:
+            return str(arg.item())
     return repr(arg) if canonical else str(arg)
 
 def argvals_intexpr(lst: Iterable[int|Expression]) -> Optional[list[int]]:

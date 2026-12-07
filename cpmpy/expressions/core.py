@@ -170,6 +170,7 @@ class Expression(object):
         self._description = Description(txt, override_print, full_print)
 
     def __str__(self) -> str:
+        """subclasses should override _format, not __repr__ or __str__"""
         d = self._description
         if d is not None and d.override_print:
             out = d.text
@@ -179,6 +180,7 @@ class Expression(object):
         return self._format(canonical=False)
 
     def __repr__(self) -> str:
+        """subclasses should override _format, not __repr__ or __str__"""
         return self._format(canonical=True)
 
     def _format(self, canonical: bool) -> str:
@@ -832,8 +834,8 @@ class Operator(Expression):
             str_arg0 = f"({format_arg(arg0, canonical)})" if isinstance(arg0, Expression) else format_arg(arg0, canonical)
             str_arg1 = f"({format_arg(arg1, canonical)})" if isinstance(arg1, Expression) else format_arg(arg1, canonical)
             return f"{str_arg0} {printname} {str_arg1}"
-        else:  # n-ary; format the args as one list, then swap [] for ()
-            return f"{self.name}({format_arg(self.args, canonical)[1:-1]})"
+        else:  # n-ary; format the args as a comma-separated list
+            return f"{self.name}(" + ",".join(format_arg(a, canonical) for a in self.args) + ")"
 
     def value(self) -> Optional[int]:
         """

@@ -57,7 +57,7 @@ from ..expressions.globalconstraints import DirectConstraint
 from ..expressions.globalfunctions import FloatSum
 from ..expressions.variables import _NumVarImpl, _IntVarImpl, _BoolVarImpl, NegBoolView, boolvar, intvar
 from ..expressions.globalconstraints import GlobalConstraint
-from ..expressions.utils import is_bool, get_nonneg_args, is_num, is_int, eval_comparison, flatlist, argval, argvals, \
+from ..expressions.utils import format_arg, is_bool, get_nonneg_args, is_num, is_int, eval_comparison, flatlist, argval, argvals, \
     get_bounds, is_true_cst, \
     is_false_cst, implies, is_any_list
 from ..transformations.decompose_global import decompose_in_tree, decompose_objective
@@ -776,7 +776,10 @@ class CPM_ortools(SolverInterface):
         for i, (cpm_s, cpm_d) in enumerate(zip(start, duration)):
 
             ort_s, ort_d = self.solver_vars([cpm_s, cpm_d])
-            
+
+            s_str, d_str = format_arg(cpm_s, canonical=True), format_arg(cpm_d, canonical=True)
+            p_str = format_arg(is_present[i], canonical=True) if is_present is not None else None
+
             # handle optional intervals
             if is_present is not None:
                 if isinstance(is_present[i], BoolVal):
@@ -789,22 +792,25 @@ class CPM_ortools(SolverInterface):
             if end is None:
                 if is_num(cpm_d): # duration is a constant, use special fixed size interval var
                     if ort_p is None:
-                        tasks.append(self.ort_model.NewFixedSizeIntervalVar(ort_s, ort_d, f"interval_{cpm_s!r}-{cpm_d!r}"))
+                        tasks.append(self.ort_model.NewFixedSizeIntervalVar(ort_s, ort_d, f"interval_{s_str}-{d_str}"))
                     else:
-                        tasks.append(self.ort_model.NewOptionalFixedSizeIntervalVar(ort_s, ort_d, ort_p, f"interval_{cpm_s!r}-{cpm_d!r}-{is_present[i]!r}"))
+                        tasks.append(self.ort_model.NewOptionalFixedSizeIntervalVar(ort_s, ort_d, ort_p, f"interval_{s_str}-{d_str}-{p_str}"))
                 else: # variable sized interval, need to make the end variable ourself
                     cpm_e, end_cons = get_or_make_var(cpm_s + cpm_d, csemap=self._csemap)
                     cons.extend(end_cons)
                     ort_e = self.solver_var(cpm_e)
+                    e_str = format_arg(cpm_e, canonical=True)
                     if ort_p is None:
-                        tasks.append(self.ort_model.NewIntervalVar(ort_s, ort_d, ort_e, f"interval_{cpm_s!r}-{cpm_d!r}-{cpm_e!r}"))
+                        tasks.append(self.ort_model.NewIntervalVar(ort_s, ort_d, ort_e, f"interval_{s_str}-{d_str}-{e_str}"))
                     else:
-                        tasks.append(self.ort_model.NewOptionalIntervalVar(ort_s, ort_d, ort_e, ort_p, f"interval_{cpm_s!r}-{cpm_d!r}-{cpm_e!r}-{is_present[i]!r}"))
+                        tasks.append(self.ort_model.NewOptionalIntervalVar(ort_s, ort_d, ort_e, ort_p, f"interval_{s_str}-{d_str}-{e_str}-{p_str}"))
             
-            elif ort_p is None: # mandatory interval
-                tasks.append(self.ort_model.NewIntervalVar(ort_s, ort_d, self.solver_var(end[i]), f"interval_{cpm_s!r}-{cpm_d!r}-{end[i]!r}"))
-            else: # optional interval
-                tasks.append(self.ort_model.NewOptionalIntervalVar(ort_s, ort_d, self.solver_var(end[i]), ort_p, f"interval_{cpm_s!r}-{cpm_d!r}-{end[i]!r}-{is_present[i]!r}"))
+            else: # end is given
+                e_str = format_arg(end[i], canonical=True)
+                if ort_p is None: # mandatory interval
+                    tasks.append(self.ort_model.NewIntervalVar(ort_s, ort_d, self.solver_var(end[i]), f"interval_{s_str}-{d_str}-{e_str}"))
+                else: # optional interval
+                    tasks.append(self.ort_model.NewOptionalIntervalVar(ort_s, ort_d, self.solver_var(end[i]), ort_p, f"interval_{s_str}-{d_str}-{e_str}-{p_str}"))
         
         return tasks, cons
 

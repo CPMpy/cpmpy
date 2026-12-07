@@ -908,8 +908,8 @@ class Regular(GlobalConstraint):
         if not (is_any_list(accepting) and all(isinstance(e, _node_type) for e in accepting)):
             raise TypeError("The fourth argument of a regular constraint should be a list of node ids")
         # transitions as list of tuples, for canonical str/repr
-        transitions: list[tuple[int|str, int, int|str]] = [(s, v, e) for s, v, e in transitions]
-        super().__init__("regular", (list(array), transitions, start, list(accepting)))
+        trans_lst: list[tuple[int|str, int, int|str]] = [(s, v, e) for s, v, e in transitions]
+        super().__init__("regular", (list(array), trans_lst, start, list(accepting)))
 
         node_set = set()
         self.trans_dict = {}
@@ -1588,7 +1588,7 @@ class Xor(GlobalConstraint):
         if len(self.args) == 2:
             return "{} xor {}".format(format_arg(self.args[0], canonical), format_arg(self.args[1], canonical))
         inner = ", ".join(format_arg(a, canonical) for a in self.args)
-        return f"xor(({inner}))"
+        return f"xor({inner})"
 
     def negate(self) -> Expression:
         from cpmpy.transformations.negation import recurse_negation

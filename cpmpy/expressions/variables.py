@@ -461,10 +461,14 @@ class NegBoolView(_BoolVarImpl):
         self._bv.clear()
 
     def _format(self, canonical: bool) -> str:
-        return f"~{self._bv._format(canonical)}"
-
-    def __repr__(self) -> str:  # recompute, the name of the viewed variable can change after creation (e.g., in int2bool)
+        # avoid extra call to format, implement dispatch logic here
+        if not canonical and self._bv._description is not None and self._bv._description.override_print:
+            return f"~{self._bv._description.text}"
+        # all other cases, just print ~BV
         return f"~{self._bv.name}"
+    
+    def __repr__(self) -> str: # override _NumVarImpl.__repr__
+        return f"~{self._bv.name}"        
 
     def __invert__(self) -> Expression:
         return self._bv
