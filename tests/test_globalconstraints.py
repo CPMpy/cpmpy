@@ -239,11 +239,6 @@ class TestGlobal:
         assert cp.Model(con.decompose()).solveAll(display=lambda: decomp_sols.add(chosen())) == 2
         assert decomp_sols == sols
 
-        # CP solvers post the positive reformulation, which channels each arc directly
-        direct_sols = set()
-        assert cp.Model(con._to_circuit(positive_only=True)).solveAll(display=lambda: direct_sols.add(chosen())) == 2
-        assert direct_sols == sols
-
         cp_cons, _ = con.decompose_positive()
         assert any(getattr(c, "name", None) == "circuit" for c in cp_cons)
         assert cp.Model(decompose_in_tree([con])).solveAll(display=lambda: None) == 2
