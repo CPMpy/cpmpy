@@ -693,12 +693,12 @@ class Comparison(Expression):
         super().__init__(name, (left, right))
 
     def _format(self, canonical: bool) -> str:
-        left = format_arg(self.args[0], canonical)
-        right = format_arg(self.args[1], canonical)
-        if all(isinstance(x, Expression) for x in self.args):
-            return "({}) {} ({})".format(left, self.name, right)
+        lhs, rhs = self.args
+        left, right = format_arg(lhs, canonical), format_arg(rhs, canonical)
+        if isinstance(lhs, Expression) and isinstance(rhs, Expression):
+            return f"({left}) {self.name} ({right})"
         # one side is a constant: prettier printing without braces
-        return "{} {} {}".format(left, self.name, right) 
+        return f"{left} {self.name} {right}"
     
     def __bool__(self) -> bool:
         # will be called when comparing elements in a container, but always with `==`
