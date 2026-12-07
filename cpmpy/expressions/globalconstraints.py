@@ -587,6 +587,12 @@ class Table(GlobalConstraint):
         # args: tuple[ListLike[Expression], np.ndarray]
         super().__init__("table", (array, table), has_subexpr=has_subexpr)
 
+    def _format(self, canonical: bool) -> str:
+        # we know the table is a 2D numpy array of ints (see constructor), tolist() converts to Python ints in C
+        table_str = repr(self.args[1].tolist()) if canonical else str(self.args[1].tolist())
+        array_str = format_arg(self.args[0], canonical)
+        return "{}({},{})".format(self.name, array_str, table_str)
+
     @property
     def args(self) -> tuple[ListLike[Expression], np.ndarray]:
         """ READ-ONLY, the well-tuped arguments of this global constraint
@@ -821,6 +827,12 @@ class NegativeTable(GlobalConstraint):
 
         # args: tuple[ListLike[Expression], np.ndarray]
         super().__init__("negative_table", (array, table), has_subexpr=has_subexpr)
+
+    def _format(self, canonical: bool) -> str:
+        # we know the table is a 2D numpy array of ints (see constructor), tolist() converts to Python ints in C
+        table_str = repr(self.args[1].tolist()) if canonical else str(self.args[1].tolist())
+        array_str = format_arg(self.args[0], canonical)
+        return "{}({},{})".format(self.name, array_str, table_str)
 
     @property
     def args(self) -> tuple[ListLike[Expression], np.ndarray]:
