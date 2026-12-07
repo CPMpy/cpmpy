@@ -572,15 +572,13 @@ class CircuitArcs(GlobalConstraint):
         """
         return self._args
 
-    def _to_circuit(self, positive_only: bool = False) -> tuple[list[Expression], list[Expression]]:
+    def decompose(self, positive:bool = False) -> tuple[list[Expression], list[Expression]]:
         """
-        Reformulate as a standard Circuit constraint.
+        Reformulate as a standard Circuit constraint following a successors model.
 
         When exactly one outgoing literal is true, the successor is that arc's head.
         Otherwise the successor is the node itself, which :class:`Circuit` rejects.
         ``positive_only`` channels each arc directly instead, which is enough when the reformulation is not negated.
-
-        This approach is prefered over decompose/decompose_positive for solvers that support Circuit natively.
         
         Arguments:
             positive_only (bool, default: False): Channel ``succ[src] == dst`` directly to each arc literal
@@ -595,7 +593,7 @@ class CircuitArcs(GlobalConstraint):
         for src, outgoing in enumerate(self._graph):
             outgoing_lits = [lit for _, lit in outgoing]
             heads = [dst for dst, _ in outgoing]
-            if positive_only:
+            if positive:
                 for dst, lit in outgoing:
                     cons.append((succ[src] == dst) == lit)
                 # define valid successors
@@ -615,23 +613,13 @@ class CircuitArcs(GlobalConstraint):
 
         return cons, defining
 
-    def decompose(self) -> tuple[list[Expression], list[Expression]]:
-        """
-        Decompose to standard Circuit constraint.
-        This ensures the decomposition is also valid in negative context.
-
-        Returns:
-            tuple[list[Expression], list[Expression]]: A tuple containing the constraints representing the constraint value and the defining constraints
-        """
-        return self._to_circuit()
-
     def decompose_positive(self) -> tuple[list[Expression], list[Expression]]:
         """
         Decompose to standard Circuit constraint, only valid in a positive context.
         Returns:
             tuple[list[Expression], list[Expression]]: A tuple containing the constraints representing the constraint value and the defining constraints
         """
-        return self._to_circuit(positive_only=True)
+        return self.decompose(positive=True)
 
     def decompose_linear_positive(self) -> tuple[list[Expression], list[Expression]]:
         """
