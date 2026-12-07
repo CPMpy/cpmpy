@@ -67,7 +67,7 @@ from typing import Any, Literal, Optional, overload
 import numpy as np
 import cpmpy as cp  # to avoid circular import
 from .core import Expression, ExprLike, BoolExprLike, ListLike, BoolVal
-from .utils import is_num, is_int, is_boolexpr, get_bounds, argval
+from .utils import is_num, is_int, is_boolexpr, get_bounds, argval, format_arg
 
 # NumPy ufunc -> Python operator (single source of truth for NDVarArray.__array_ufunc__)
 _ND_UFUNCS: dict[np.ufunc, Callable[..., Any]] = {
@@ -460,15 +460,16 @@ class NegBoolView(_BoolVarImpl):
         """
         self._bv.clear()
 
+    # self.name is fixed at creation, but the viewed variable can be renamed afterwards...
+    # so always format and hash using the viewed variable, never self.name
     def _format(self, canonical: bool) -> str:
-        # avoid extra call to format, implement dispatch logic here
-        if not canonical and self._bv._description is not None and self._bv._description.override_print:
-            return f"~{self._bv._description.text}"
-        # all other cases, just print ~BV
+        return f"~{format_arg(self._bv, canonical)}" 
+
+    def __repr__(self) -> str:
         return f"~{self._bv.name}"
-    
-    def __repr__(self) -> str: # override _NumVarImpl.__repr__
-        return f"~{self._bv.name}"        
+
+    def __hash__(self) -> int:
+        return hash(f"~{self._bv.name}")
 
     def __invert__(self) -> Expression:
         return self._bv
