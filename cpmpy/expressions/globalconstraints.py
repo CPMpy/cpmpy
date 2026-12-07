@@ -907,7 +907,9 @@ class Regular(GlobalConstraint):
             raise TypeError("The third argument of a regular constraint should be a node id")
         if not (is_any_list(accepting) and all(isinstance(e, _node_type) for e in accepting)):
             raise TypeError("The fourth argument of a regular constraint should be a list of node ids")
-        super().__init__("regular", (list(array), list(transitions), start, list(accepting)))
+        # transitions as list of tuples, for canonical str/repr
+        transitions: list[tuple[int|str, int, int|str]] = [(s, v, e) for s, v, e in transitions]
+        super().__init__("regular", (list(array), transitions, start, list(accepting)))
 
         node_set = set()
         self.trans_dict = {}
@@ -920,6 +922,13 @@ class Regular(GlobalConstraint):
         self.nodes = sorted(node_set)
         # normalize node_ids to be 0..n-1, allows for smaller domains
         self.node_map = {n: i for i, n in enumerate(self.nodes)}
+
+    def _format(self, canonical: bool) -> str:
+        # we know the transitions and accepting nodes are lists of constants (see constructor)
+        array, transitions, start, accepting = self.args
+        transitions_str = repr(transitions) if canonical else str(transitions)
+        accepting_str = repr(accepting) if canonical else str(accepting)
+        return "{}({},{},{},{})".format(self.name, format_arg(array, canonical), transitions_str, format_arg(start, canonical), accepting_str)
 
     def decompose_positive(self) -> tuple[list[Expression], list[Expression]]:
         return self.decompose(complete=False)
@@ -1371,8 +1380,10 @@ class MDD(GlobalConstraint):
 
     def _format(self, canonical: bool) -> str:
         "Print the MDD and the internally stored table"
-        table = [[id1, v, id2] for id1, edges in self.mapping.items() for v, id2 in edges.items()]
-        return f"MDD({format_arg(self.args[0], canonical)}, {table}, {self.root_node})"
+        # no need to recurse on table, it only contains constants
+        table = [(id1, v, id2) for id1, edges in self.mapping.items() for v, id2 in edges.items()]
+        table_str = repr(table) if canonical else str(table)
+        return f"MDD({format_arg(self.args[0], canonical)}, {table_str}, {format_arg(self.root_node, canonical)})"
 
 
 # syntax of the form 'if b then x == 9 else x == 0' is not supported (no override possible)

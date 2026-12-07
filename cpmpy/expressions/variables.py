@@ -463,6 +463,9 @@ class NegBoolView(_BoolVarImpl):
     def _format(self, canonical: bool) -> str:
         return f"~{self._bv._format(canonical)}"
 
+    def __repr__(self) -> str:  # recompute, the name of the viewed variable can change after creation (e.g., in int2bool)
+        return f"~{self._bv.name}"
+
     def __invert__(self) -> Expression:
         return self._bv
 

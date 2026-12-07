@@ -2509,8 +2509,8 @@ def test_globals_in_expressions_init():
         assert name in expressions_all, f"Global function {name} is not exported in cpmpy.expressions.__init__.__all__"
 
 
-class TestTableStrRepr:
-    # special test cases for Table and NegativeTable, as they have a constant argument (the table) with custom formatting
+class TestStrReprConstantArgs:
+    # special test cases for Table, NegativeTable, Regular and MDD, as they have a constant argument (the table/transitions) with custom formatting
     @pytest.mark.parametrize("container", [list, tuple, np.array], ids=["list", "tuple", "ndarray"])
     def test_table_container_does_not_change_str_repr(self, container):
         x = cp.intvar(0, 3, shape=3, name="x")
@@ -2523,3 +2523,19 @@ class TestTableStrRepr:
         for expr, expected in cases:
             assert str(expr) == expected
             assert repr(expr) == expected
+
+    @pytest.mark.parametrize("container", [list, tuple], ids=["list", "tuple"])
+    def test_regular_container_does_not_change_str_repr(self, container):
+        x = cp.intvar(0, 1, shape=3, name="x")
+        transitions = container([container(("A", 0, "A")), container(("A", 1, "B")), container(("B", 0, "C")), container(("C", 0, "C"))])
+        expr = cp.Regular(container(list(x)), transitions, "A", container(["C"]))
+        assert repr(expr) == "regular([x[0], x[1], x[2]],[('A', 0, 'A'), ('A', 1, 'B'), ('B', 0, 'C'), ('C', 0, 'C')],'A',['C'])"
+        assert str(expr) == "regular([x[0], x[1], x[2]],[('A', 0, 'A'), ('A', 1, 'B'), ('B', 0, 'C'), ('C', 0, 'C')],A,['C'])"
+
+    @pytest.mark.parametrize("container", [list, tuple], ids=["list", "tuple"])
+    def test_mdd_container_does_not_change_str_repr(self, container):
+        x = cp.intvar(0, 1, shape=2, name="x")
+        transitions = container([container(("r", 0, "n")), container(("r", 1, "n")), container(("n", 1, "t"))])
+        expr = cp.MDD(container(list(x)), transitions)
+        assert repr(expr) == "MDD([x[0], x[1]], [['r', 0, 'n'], ['r', 1, 'n'], ['n', 1, 't']], 'r')"
+        assert str(expr) == "MDD([x[0], x[1]], [['r', 0, 'n'], ['r', 1, 'n'], ['n', 1, 't']], r)"
