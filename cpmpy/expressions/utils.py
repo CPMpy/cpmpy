@@ -165,7 +165,7 @@ def format_arg(arg: Any, canonical: bool) -> str:
 
     Args:
         arg: The argument to format.
-        canonical: Whether to use canonical representation.
+        canonical: Whether to use canonical representation (`repr`) or human-readable one (`str`).
 
     Returns:
         The string representation of the argument.
