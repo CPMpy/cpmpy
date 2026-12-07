@@ -2507,3 +2507,19 @@ def test_globals_in_expressions_init():
     for name, cls in classes:
         assert hasattr(expressions_module, name), f"Global function {name} is not imported in cpmpy.expressions.__init__"
         assert name in expressions_all, f"Global function {name} is not exported in cpmpy.expressions.__init__.__all__"
+
+
+class TestTableStrRepr:
+    # special test cases for Table and NegativeTable, as they have a constant argument (the table) with custom formatting
+    @pytest.mark.parametrize("container", [list, tuple, np.array], ids=["list", "tuple", "ndarray"])
+    def test_table_container_does_not_change_str_repr(self, container):
+        x = cp.intvar(0, 3, shape=3, name="x")
+        table = container([container([0, 1, 2]), container([1, 2, 0])])
+
+        cases = [
+            (cp.Table(container(list(x)), table), "table([x[0], x[1], x[2]],[[0, 1, 2], [1, 2, 0]])"),
+            (cp.NegativeTable(container(list(x)), table), "negative_table([x[0], x[1], x[2]],[[0, 1, 2], [1, 2, 0]])"),
+        ]
+        for expr, expected in cases:
+            assert str(expr) == expected
+            assert repr(expr) == expected
