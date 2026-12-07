@@ -66,8 +66,8 @@ from typing import Any, Literal, Optional, overload
 
 import numpy as np
 import cpmpy as cp  # to avoid circular import
-from .core import Expression, ExprLike, BoolExprLike, ListLike, BoolVal
-from .utils import is_num, is_int, is_boolexpr, get_bounds, argval, format_arg
+from .core import Expression, ExprLike, BoolExprLike, ListLike, BoolVal, format_arg
+from .utils import is_num, is_int, is_boolexpr, get_bounds, argval
 
 # NumPy ufunc -> Python operator (single source of truth for NDVarArray.__array_ufunc__)
 _ND_UFUNCS: dict[np.ufunc, Callable[..., Any]] = {

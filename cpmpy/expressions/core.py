@@ -97,7 +97,7 @@ from typing import Any, Final, Optional, TypeAlias, TypeVar, Union, Sequence, It
 import numpy as np
 import cpmpy as cp
 
-from .utils import is_num, is_any_list, flatlist, get_bounds, is_boolexpr, is_true_cst, is_false_cst, argvals, is_bool, format_arg
+from .utils import is_num, is_any_list, flatlist, get_bounds, is_boolexpr, is_true_cst, is_false_cst, argvals, is_bool
 from ..exceptions import TypeError
 
 # Common typing helpers
@@ -186,7 +186,7 @@ class Expression(object):
     def _format(self, canonical: bool) -> str:
         """Format the expression as a string, subclasses can override this method to provide a custom format."""
         parts = [format_arg(arg, canonical) for arg in self.args]
-        return "{}({})".format(self.name, ",".join(parts))
+        return "{}({})".format(self.name, ", ".join(parts))
 
     def __hash__(self) -> int:
         return hash(self.__repr__())
@@ -835,7 +835,7 @@ class Operator(Expression):
             str_arg1 = f"({format_arg(arg1, canonical)})" if isinstance(arg1, Expression) else format_arg(arg1, canonical)
             return f"{str_arg0} {printname} {str_arg1}"
         else:  # n-ary; format the args as a comma-separated list
-            return f"{self.name}(" + ", ".join(format_arg(a, canonical) for a in self.args) + ")"
+            return super()._format(canonical)
 
     def value(self) -> Optional[int]:
         """
@@ -945,3 +945,27 @@ class Description:
     text: str
     override_print: bool = True
     full_print: bool = False
+
+
+# implemented here instead of in utils.py to avoid circular import, 
+#   and to avoid looking up `Expression` on every call (small efficiency gain)
+def format_arg(arg: Any, canonical: bool) -> str:
+    """
+    Format any argument of an expression to a string.
+
+    Arguments:
+        arg (Any): the argument to format: an Expression, a constant, or a (nested) list/tuple/numpy array of those
+        canonical (bool): whether to use the canonical representation (``repr``) or the human-readable one (``str``)
+
+    Returns:
+        str: the string representation of the argument
+    """
+    if isinstance(arg, Expression):
+        return repr(arg) if canonical else str(arg)
+    if isinstance(arg, np.ndarray):
+        arg = arg.tolist() # (nested) Python lists with Python int/bools
+    if isinstance(arg, (list, tuple)):
+        return "[" + ", ".join([format_arg(a, canonical) for a in arg]) + "]"
+    if isinstance(arg, np.generic):
+        arg = arg.item()
+    return repr(arg) if canonical else str(arg)

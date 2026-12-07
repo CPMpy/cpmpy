@@ -47,11 +47,11 @@ import numpy as np
 import cpmpy as cp
 
 from cpmpy.exceptions import CPMpyException
-from cpmpy.expressions.core import Expression, Operator, ListLike, ExprLike
+from cpmpy.expressions.core import Expression, Operator, ListLike, ExprLike, format_arg
 from cpmpy.expressions.globalconstraints import GlobalConstraint, AllDifferent, InDomain, DirectConstraint, Table
 from cpmpy.expressions.globalfunctions import GlobalFunction
 from cpmpy.expressions.utils import STAR, is_any_list, is_num, all_pairs, argvals, flatlist, is_boolexpr, argval, is_int, \
-    get_bounds, eval_comparison, format_arg
+    get_bounds, eval_comparison
 from cpmpy.expressions.variables import cpm_array, intvar, boolvar, _IntVarImpl, NDVarArray
 from cpmpy.expressions.python_builtins import all as cpm_all, any as cpm_any, min as cpm_min
 
