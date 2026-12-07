@@ -1055,3 +1055,18 @@ class TestStrRepr:
             IntVarEnc.NAMED = named
         assert iv.name == "iv"
         assert [lit.name for lit in enc.vars()] == ["BV[iv == 0]", "BV[iv == 1]", "BV[iv == 2]"]
+
+    @pytest.mark.parametrize("container", [list, tuple, np.array, cpm_array], ids=["list", "tuple", "ndarray", "NDVarArray"])
+    def test_operator_container_does_not_change_str_repr(self, container):
+        x = cp.intvar(0, 3, shape=3, name="x")
+        b = cp.boolvar(shape=3, name="b")
+
+        cases = [
+            (Operator("sum", container(list(x))), "sum(x[0], x[1], x[2])"),
+            (Operator("and", container(list(b))), "and(b[0], b[1], b[2])"),
+            (Operator("or", container(list(b))), "or(b[0], b[1], b[2])"),
+            (Operator("wsum", [container([1, 2, 3]), container(list(x))]), "sum([1, 2, 3] * [x[0], x[1], x[2]])"),
+        ]
+        for expr, expected in cases:
+            assert str(expr) == expected
+            assert repr(expr) == expected
