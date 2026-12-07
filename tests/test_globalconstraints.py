@@ -2589,5 +2589,5 @@ class TestStrReprConstantArgs:
         x = cp.intvar(0, 1, shape=2, name="x")
         transitions = container([container(("r", 0, "n")), container(("r", 1, "n")), container(("n", 1, "t"))])
         expr = cp.MDD(container(list(x)), transitions)
-        assert repr(expr) == "MDD([x[0], x[1]], [['r', 0, 'n'], ['r', 1, 'n'], ['n', 1, 't']], 'r')"
-        assert str(expr) == "MDD([x[0], x[1]], [['r', 0, 'n'], ['r', 1, 'n'], ['n', 1, 't']], r)"
+        assert repr(expr) == "MDD([x[0], x[1]], [('r', 0, 'n'), ('r', 1, 'n'), ('n', 1, 't')], 'r')"
+        assert str(expr) == "MDD([x[0], x[1]], [('r', 0, 'n'), ('r', 1, 'n'), ('n', 1, 't')], r)"

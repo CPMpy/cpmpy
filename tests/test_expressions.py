@@ -7,7 +7,7 @@ from cpmpy.expressions.variables import boolvar, intvar, cpm_array
 from cpmpy.expressions.globalfunctions import Maximum, Abs
 from cpmpy.expressions.variables import NDVarArray
 from cpmpy.expressions.core import Comparison, Operator, Expression
-from cpmpy.expressions.utils import eval_comparison, get_bounds
+from cpmpy.expressions.utils import eval_comparison, get_bounds, format_arg
 
 from cpmpy.exceptions import MinizincNameException, NotSupportedError, TypeError as CPMpyTypeError
 
@@ -1041,6 +1041,61 @@ class TestStrRepr:
         assert repr(child) == "(a) or (b)"
         assert str(parent) == "(either) -> (c)"
         assert repr(parent) == "((a) or (b)) -> (c)"
+
+    def test_same_description_keeps_repr_unique(self):
+        x, y = cp.intvar(0, 10, shape=2, name=["x", "y"])
+        x.set_description("same")
+        y.set_description("same")
+        assert str(x >= 2) == str(y >= 2) == "same >= 2"
+        assert repr(x >= 2) == "x >= 2"
+        assert repr(y >= 2) == "y >= 2"
+        assert hash(x >= 2) != hash(y >= 2)
+
+        a, b = cp.boolvar(shape=2, name=["a", "b"])
+        c1, c2 = (a | b), (a & b)
+        c1.set_description("same")
+        c2.set_description("same")
+        assert str(c1) == str(c2) == "same"
+        assert repr(c1) != repr(c2)
+
+    def test_nested_description_options(self):
+        a, b, c = cp.boolvar(shape=3, name=list("abc"))
+
+        child = a | b
+        child.set_description("either", override_print=False)
+        parent = child.implies(c)
+        assert str(parent) == "((a) or (b)) -> (c)"
+        assert repr(parent) == "((a) or (b)) -> (c)"
+
+        child = a | b
+        child.set_description("either", full_print=True)
+        parent = child.implies(c)
+        assert str(parent) == "(either -- (a) or (b)) -> (c)"
+        assert repr(parent) == "((a) or (b)) -> (c)"
+
+    def test_numpy_and_python_constants_share_repr(self):
+        x = cp.intvar(0, 5, shape=3, name="x")
+        idx = cp.intvar(0, 2, name="i")
+        same = [
+            (x[0] >= np.int64(2), x[0] >= 2),
+            (x[0] + np.int64(2), x[0] + 2),
+            (np.int64(3) * x[0], 3 * x[0]),
+            (x[0] // np.int64(3), x[0] // 3),
+            (cp.sum(np.array([1, 2, 3]) * x), cp.sum([1, 2, 3] * x)),
+            (cp.max([x[0], np.int64(4)]), cp.max([x[0], 4])),
+            (cp.Count(x, np.int64(2)), cp.Count(x, 2)),
+            (cp.InDomain(x[0], np.array([1, 2])), cp.InDomain(x[0], [1, 2])),
+            (cp.Element(np.array([1, 2, 3]), idx), cp.Element([1, 2, 3], idx)),
+            (x[0] == np.bool_(True), x[0] == True),
+        ]
+        for left, right in same:
+            assert repr(left) == repr(right)
+            assert hash(left) == hash(right)
+
+    def test_numpy_strings_share_repr(self):
+        assert format_arg(np.str_("a"), canonical=True) == format_arg("a", canonical=True) == "'a'"
+        assert format_arg(np.array(["a", "b"]), canonical=True) == format_arg(["a", "b"], canonical=True) == "['a', 'b']"
+        assert format_arg(np.str_("a"), canonical=False) == format_arg("a", canonical=False) == "a"
 
     def test_encoding_name_ignores_description(self):
         from cpmpy.transformations.int2bool import IntVarEnc, IntVarEncDirect
