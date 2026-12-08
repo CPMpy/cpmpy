@@ -67,7 +67,7 @@ from typing import Any, Literal, Optional, overload
 import numpy as np
 import cpmpy as cp  # to avoid circular import
 from .core import Expression, ExprLike, BoolExprLike, ListLike, BoolVal
-from .utils import is_num, is_int, is_boolexpr, get_bounds, argval
+from .utils import is_num, is_int, is_bool, is_boolexpr, get_bounds, argval
 
 # NumPy ufunc -> Python operator (single source of truth for NDVarArray.__array_ufunc__)
 _ND_UFUNCS: dict[np.ufunc, Callable[..., Any]] = {
@@ -541,6 +541,9 @@ class NDVarArray(np.ndarray):
                 elif isinstance(idx, slice):
                     selector.append(idx)  # constant slice, axis is kept in the result
                     n_kept += 1
+                elif is_bool(idx):
+                    raise TypeError(f"Boolean constant {idx} cannot be combined with decision variable indices: "
+                                    f"numpy treats boolean indices as masks. Use an integer index instead.")
                 elif is_int(idx):
                     selector.append(idx)  # constant index, axis is removed
                 else:

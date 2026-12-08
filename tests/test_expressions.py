@@ -425,6 +425,23 @@ class TestNDVarArrayVectorizedIndex:
         with pytest.raises(TypeError, match="mask"):
             arr[b]
 
+    @pytest.mark.parametrize("bool_idx", [True, False, np.True_, np.False_])
+    def test_bool_const_with_ivar_index_raises(self, bool_idx):
+        # numpy treats a bool scalar index as a mask (new axis), not as 0/1
+        arr = intvar(0, 10, shape=(3, 4), name="arr")
+        i = intvar(0, 3, name="i")
+        with pytest.raises(TypeError, match="mask"):
+            arr[bool_idx, i]
+        with pytest.raises(TypeError, match="mask"):
+            arr[i, bool_idx]
+
+    def test_boolval_index_raises(self):
+        arr = intvar(0, 10, shape=(3, 4), name="arr")
+        i = intvar(0, 3, name="i")
+        # BoolVal is an Expression, so it reaches NDElement, which rejects boolean indices
+        with pytest.raises(CPMpyTypeError, match="boolean"):
+            arr[cp.BoolVal(True), i]
+
     def test_vectorized_index_solves(self):
         arr = cpm_array([10, 20, 30, 40])
         idx = intvar(0, 3, shape=2, name="idx")
