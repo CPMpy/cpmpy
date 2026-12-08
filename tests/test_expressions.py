@@ -435,6 +435,55 @@ class TestNDVarArrayVectorizedIndex:
         with pytest.raises(TypeError, match="mask"):
             arr[i, bool_idx]
 
+    @pytest.mark.parametrize("make_index, equiv", [
+        (lambda a: (a, ...),            lambda a: (a, slice(None), slice(None))),
+        (lambda a: (..., a),            lambda a: (slice(None), slice(None), a)),
+        (lambda a: (0, ..., a),         lambda a: (0, slice(None), a)),
+        (lambda a: (a, ..., 1),         lambda a: (a, slice(None), 1)),
+        (lambda a: (0, a, ..., 1),      lambda a: (0, a, 1)),  # ellipsis expands to nothing
+    ])
+    def test_ellipsis_with_ivar_index(self, make_index, equiv):
+        arr = intvar(0, 10, shape=(2, 3, 2), name="arr")
+        a = intvar(0, 1, name="a")
+        expr, ref = arr[make_index(a)], arr[equiv(a)]
+        assert np.shape(expr) == np.shape(ref)
+        assert str(expr) == str(ref)
+
+    def test_single_ivar_index_on_2d(self):
+        # arr[a] on a 2D array is the same as arr[a, :], as in numpy
+        arr = intvar(0, 10, shape=(3, 4), name="arr")
+        a = intvar(0, 2, name="a")
+        expr = arr[a]
+        assert expr.shape == (4,)
+        assert str(expr) == str(arr[a, :])
+        assert all(isinstance(e, cp.Element) for e in expr.flat)
+
+    def test_single_ivar_index_on_2d_solves(self):
+        vals = np.arange(12).reshape(3, 4)
+        arr = cpm_array(vals)
+        a = intvar(0, 2, name="a")
+        assert cp.Model(arr[a] == vals[2]).solve()
+        assert a.value() == 2
+
+    def test_ellipsis_with_ivar_index_solves(self):
+        vals = np.arange(12).reshape(2, 3, 2)
+        arr = cpm_array(vals)
+        a = intvar(0, 1, name="a")
+        b = intvar(0, 1, name="b")
+        expr = arr[a, ..., b]
+        assert expr.shape == (3,)
+        m = cp.Model(expr == vals[1, :, 0])
+        assert m.solve()
+        assert (a.value(), b.value()) == (1, 0)
+
+    def test_ellipsis_errors(self):
+        arr = intvar(0, 10, shape=(2, 3), name="arr")
+        a = intvar(0, 1, name="a")
+        with pytest.raises(IndexError, match="single ellipsis"):
+            arr[..., a, ...]
+        with pytest.raises(IndexError, match="too many indices"):
+            arr[a, 0, 1, ...]
+
     def test_boolval_index_raises(self):
         arr = intvar(0, 10, shape=(3, 4), name="arr")
         i = intvar(0, 3, name="i")

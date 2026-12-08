@@ -523,10 +523,18 @@ class NDVarArray(np.ndarray):
         # multi-dimensional index
         if isinstance(index, tuple) and any(isinstance(el, Expression) for el in index):
 
-            if len(index) > self.ndim:
-                raise IndexError(f"too many indices for array: array is {self.ndim}-dimensional, but {len(index)} were indexed")
-            index = index + (slice(None),) * (self.ndim - len(index))  # missing trailing indices are full slices
-
+            # ellipsis support
+            # x[a, ...], x[..., a], x[a, ..., b]
+            ellipsis_pos = [i for i, idx in enumerate(index) if idx is Ellipsis]
+            if len(ellipsis_pos) > 1:
+                raise IndexError("an index can only have a single ellipsis ('...')")
+            n_indexed = len(index) - len(ellipsis_pos)  # the `...` itself does not index a dimension
+            if n_indexed > self.ndim:
+                raise IndexError(f"too many indices for array: array is {self.ndim}-dimensional, but {n_indexed} were indexed")
+            if ellipsis_pos:  # expand `...` into as many full slices as needed
+                pos = ellipsis_pos[0]
+                index = index[:pos] + (slice(None),) * (self.ndim - n_indexed) + index[pos + 1:]
+                
             # eliminate constant indices to reduce dimensionality
             selector = []
             new_indices = []
