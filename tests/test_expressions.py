@@ -426,6 +426,8 @@ class TestNDVarArrayVectorizedIndex:
         (lambda a: (0, ..., a),         lambda a: (0, slice(None), a)),
         (lambda a: (a, ..., 1),         lambda a: (a, slice(None), 1)),
         (lambda a: (0, a, ..., 1),      lambda a: (0, a, 1)),  # ellipsis expands to nothing
+        (lambda a: (a, ..., None),      lambda a: (a, slice(None), slice(None), None)),
+        (lambda a: (None, ..., a),      lambda a: (None, slice(None), slice(None), a)),
     ])
     def test_ivar_index_equivalent_forms(self, make_index, equiv):
         # implicit trailing slices and `...` give the same expressions as the explicit index
@@ -444,15 +446,37 @@ class TestNDVarArrayVectorizedIndex:
         assert cp.Model(arr[a, ..., b] == vals[1, :, 0]).solve()
         assert (a.value(), b.value()) == (1, 0)
 
+    @pytest.mark.parametrize("make_index", [
+        lambda a, b: np.s_[None, a],
+        lambda a, b: np.s_[a, None],
+        lambda a, b: np.s_[a, None, b],
+        lambda a, b: np.s_[None, a, None, b, None],
+        lambda a, b: np.s_[a, ..., None],
+        lambda a, b: np.s_[None, ..., b],
+        lambda a, b: np.s_[a, None, ..., b],
+        lambda a, b: np.s_[0, None, a],
+        lambda a, b: np.s_[a, :, None],
+        lambda a, b: np.s_[None, None, a, 1],
+    ])
+    def test_ivar_index_with_new_axis(self, make_index):
+        # numpy new axes (`None`) combined with variable indices: same shape and values as numpy
+        vals = np.arange(24).reshape(3, 4, 2)
+        a, b = intvar(0, 2, name="a"), intvar(0, 1, name="b")
+        expr = cpm_array(vals)[make_index(a, b)]
+        for A, B in [(0, 0), (1, 1), (2, 0)]:
+            ref = vals[make_index(A, B)]
+            assert np.shape(expr) == ref.shape
+            assert cp.Model(a == A, b == B).solve()
+            assert np.array_equal(expr.value(), ref)
+
     @pytest.mark.parametrize("shape, make_index, error, match", [
         # too many indices, with and without ellipsis
         ((3, 4), lambda a, p: (a, 0, 1),             IndexError,          "too many indices"),
         ((3, 4), lambda a, p: (a, 1, ..., 0),        IndexError,          "too many indices"),
         ((3,),   lambda a, p: (a, 0),                IndexError,          "too many indices"),
         ((3, 4), lambda a, p: (..., a, ...),         IndexError,          "single ellipsis"),
-        # numpy new axis is not supported with variable indices
-        ((3, 4), lambda a, p: (None, a),             NotImplementedError, "does not support combining"),
-        ((3, 4), lambda a, p: (a, None),             NotImplementedError, "does not support combining"),
+        # new axes (`None`) do not count as indexed dimensions
+        ((3, 4), lambda a, p: (a, None, 0, 1),       IndexError,          "too many indices"),
         # (fancy) list/array indices mixed with variable indices are not supported
         ((3, 4), lambda a, p: (a, [0, 1]),           NotImplementedError, "does not support combining"),
         ((3, 4), lambda a, p: (a, np.array([0, 1])), NotImplementedError, "does not support combining"),

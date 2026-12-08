@@ -528,7 +528,8 @@ class NDVarArray(np.ndarray):
             ellipsis_pos = [i for i, idx in enumerate(index) if idx is Ellipsis]
             if len(ellipsis_pos) > 1:
                 raise IndexError("an index can only have a single ellipsis ('...')")
-            n_indexed = len(index) - len(ellipsis_pos)  # the `...` itself does not index a dimension
+            # `...` and new axes (`None`) do not index a dimension of the array
+            n_indexed = sum(1 for idx in index if idx is not Ellipsis and idx is not None)
             if n_indexed > self.ndim:
                 raise IndexError(f"too many indices for array: array is {self.ndim}-dimensional, but {n_indexed} were indexed")
             if ellipsis_pos:  # expand `...` into as many full slices as needed
@@ -548,6 +549,9 @@ class NDVarArray(np.ndarray):
                     n_kept += 1
                 elif isinstance(idx, slice):
                     selector.append(idx)  # constant slice, axis is kept in the result
+                    n_kept += 1
+                elif idx is None:
+                    selector.append(None)  # numpy new axis of length 1, kept in the result
                     n_kept += 1
                 elif is_bool(idx):
                     raise TypeError(f"Boolean constant {idx} cannot be combined with decision variable indices: "
