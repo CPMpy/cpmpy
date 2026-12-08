@@ -419,77 +419,67 @@ class TestNDVarArrayVectorizedIndex:
         assert isinstance(expr[1], cp.Element)
         assert expr[2] is arr[2]
 
-    def test_bool_mask_raises(self):
-        arr = intvar(0, 10, shape=5, name="arr")
-        b = cp.boolvar(shape=5, name="b")
-        with pytest.raises(TypeError, match="mask"):
-            arr[b]
-
-    @pytest.mark.parametrize("bool_idx", [True, False, np.True_, np.False_])
-    def test_bool_const_with_ivar_index_raises(self, bool_idx):
-        # numpy treats a bool scalar index as a mask (new axis), not as 0/1
-        arr = intvar(0, 10, shape=(3, 4), name="arr")
-        i = intvar(0, 3, name="i")
-        with pytest.raises(TypeError, match="mask"):
-            arr[bool_idx, i]
-        with pytest.raises(TypeError, match="mask"):
-            arr[i, bool_idx]
-
     @pytest.mark.parametrize("make_index, equiv", [
+        (lambda a: a,                   lambda a: (a, slice(None), slice(None))),  # arr[a] is arr[a, :, :]
         (lambda a: (a, ...),            lambda a: (a, slice(None), slice(None))),
         (lambda a: (..., a),            lambda a: (slice(None), slice(None), a)),
         (lambda a: (0, ..., a),         lambda a: (0, slice(None), a)),
         (lambda a: (a, ..., 1),         lambda a: (a, slice(None), 1)),
         (lambda a: (0, a, ..., 1),      lambda a: (0, a, 1)),  # ellipsis expands to nothing
     ])
-    def test_ellipsis_with_ivar_index(self, make_index, equiv):
+    def test_ivar_index_equivalent_forms(self, make_index, equiv):
+        # implicit trailing slices and `...` give the same expressions as the explicit index
         arr = intvar(0, 10, shape=(2, 3, 2), name="arr")
         a = intvar(0, 1, name="a")
         expr, ref = arr[make_index(a)], arr[equiv(a)]
         assert np.shape(expr) == np.shape(ref)
         assert str(expr) == str(ref)
 
-    def test_single_ivar_index_on_2d(self):
-        # arr[a] on a 2D array is the same as arr[a, :], as in numpy
-        arr = intvar(0, 10, shape=(3, 4), name="arr")
-        a = intvar(0, 2, name="a")
-        expr = arr[a]
-        assert expr.shape == (4,)
-        assert str(expr) == str(arr[a, :])
-        assert all(isinstance(e, cp.Element) for e in expr.flat)
-
-    def test_single_ivar_index_on_2d_solves(self):
-        vals = np.arange(12).reshape(3, 4)
-        arr = cpm_array(vals)
-        a = intvar(0, 2, name="a")
-        assert cp.Model(arr[a] == vals[2]).solve()
-        assert a.value() == 2
-
-    def test_ellipsis_with_ivar_index_solves(self):
+    def test_ivar_index_with_slices_solves(self):
         vals = np.arange(12).reshape(2, 3, 2)
         arr = cpm_array(vals)
-        a = intvar(0, 1, name="a")
-        b = intvar(0, 1, name="b")
-        expr = arr[a, ..., b]
-        assert expr.shape == (3,)
-        m = cp.Model(expr == vals[1, :, 0])
-        assert m.solve()
+        a, b = intvar(0, 1, name="a"), intvar(0, 1, name="b")
+        assert cp.Model(arr[a] == vals[1]).solve()
+        assert a.value() == 1
+        assert cp.Model(arr[a, ..., b] == vals[1, :, 0]).solve()
         assert (a.value(), b.value()) == (1, 0)
 
-    def test_ellipsis_errors(self):
-        arr = intvar(0, 10, shape=(2, 3), name="arr")
-        a = intvar(0, 1, name="a")
-        with pytest.raises(IndexError, match="single ellipsis"):
-            arr[..., a, ...]
-        with pytest.raises(IndexError, match="too many indices"):
-            arr[a, 0, 1, ...]
-
-    def test_boolval_index_raises(self):
-        arr = intvar(0, 10, shape=(3, 4), name="arr")
-        i = intvar(0, 3, name="i")
-        # BoolVal is an Expression, so it reaches NDElement, which rejects boolean indices
-        with pytest.raises(CPMpyTypeError, match="boolean"):
-            arr[cp.BoolVal(True), i]
+    @pytest.mark.parametrize("shape, make_index, error, match", [
+        # too many indices, with and without ellipsis
+        ((3, 4), lambda a, p: (a, 0, 1),             IndexError,          "too many indices"),
+        ((3, 4), lambda a, p: (a, 1, ..., 0),        IndexError,          "too many indices"),
+        ((3,),   lambda a, p: (a, 0),                IndexError,          "too many indices"),
+        ((3, 4), lambda a, p: (..., a, ...),         IndexError,          "single ellipsis"),
+        # numpy new axis is not supported with variable indices
+        ((3, 4), lambda a, p: (None, a),             NotImplementedError, "does not support combining"),
+        ((3, 4), lambda a, p: (a, None),             NotImplementedError, "does not support combining"),
+        # (fancy) list/array indices mixed with variable indices are not supported
+        ((3, 4), lambda a, p: (a, [0, 1]),           NotImplementedError, "does not support combining"),
+        ((3, 4), lambda a, p: (a, np.array([0, 1])), NotImplementedError, "does not support combining"),
+        ((3, 4), lambda a, p: [a, a],                NotImplementedError, "vectorized indexing into multi-dimensional"),
+        # non-integer constants
+        ((3, 4), lambda a, p: (a, 1.0),              NotImplementedError, "does not support combining"),
+        # boolean constants are masks in numpy, not 0/1
+        ((3, 4), lambda a, p: (True, a),             TypeError,           "mask"),
+        ((3, 4), lambda a, p: (a, False),            TypeError,           "mask"),
+        ((3, 4), lambda a, p: (np.True_, a),         TypeError,           "mask"),
+        ((3, 4), lambda a, p: (a, np.False_),        TypeError,           "mask"),
+        # an array of boolean variables would be a mask with unknown result length
+        ((3,),   lambda a, p: cp.boolvar(shape=3),   TypeError,           "mask"),
+        # boolean expressions as index: rejected by (ND)Element
+        ((3, 4), lambda a, p: (cp.BoolVal(True), a), CPMpyTypeError,      "boolean"),
+        ((3, 4), lambda a, p: (p, 0),                CPMpyTypeError,      "not a boolean expression"),
+        ((3, 4), lambda a, p: p,                     CPMpyTypeError,      "not a boolean expression"),
+        ((3,),   lambda a, p: p,                     CPMpyTypeError,      "not a boolean expression"),
+    ])
+    def test_ivar_index_errors(self, shape, make_index, error, match):
+        # pins down how unsupported indices combined with decision variables are rejected
+        # if one of these becomes supported, replace its case here with a test of the new behaviour
+        x = intvar(0, 10, shape=shape, name="x")
+        a = intvar(0, 2, name="a")
+        p = cp.boolvar(name="p")
+        with pytest.raises(error, match=match):
+            x[make_index(a, p)]
 
     def test_vectorized_index_solves(self):
         arr = cpm_array([10, 20, 30, 40])
