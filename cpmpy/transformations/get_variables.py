@@ -10,6 +10,9 @@ import cpmpy as cp
 from ..expressions.core import Expression
 from ..expressions.variables import _NumVarImpl, NegBoolView
 
+# table-like globals: args[0] holds the expressions, args[1] is a (large) constant data matrix
+_TABLE_NAMES = frozenset(("table", "short_table", "negative_table", "negative_short_table", "negative_shorttable"))
+
 def get_variables_model(model):
     """
         Get variables of a model (constraints and objective)
@@ -43,7 +46,7 @@ def get_variables(expr, collect=None):
                     append(e)
                 elif e.name == "wsum":
                     extract(e.args[1], append)  # skip data in arg0
-                elif e.name == "table":
+                elif e.name in _TABLE_NAMES:
                     extract(e.args[0], append)  # skip data in arg1
                 else:
                     extract(e.args, append)

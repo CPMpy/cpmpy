@@ -1150,12 +1150,12 @@ class MDD(GlobalConstraint):
         self.levels : dict[int | str, int] = {self.root_node: 0}
         current_nodes = [self.root_node]
         for level in range(len(array)):
-            new_nodes = []
+            new_nodes = {}  # dict as ordered set: visit each node once per level, not once per path
             for id1 in current_nodes:
-                for _,id2 in self.mapping[id1].items():
-                    new_nodes.append(id2)
+                for id2 in self.mapping[id1].values():
+                    new_nodes[id2] = None
                     self.levels[id2] = level + 1
-            current_nodes = new_nodes
+            current_nodes = list(new_nodes)
 
         # Check that there is exactly one sink node on level n (with n the number of integer variables)
         sink_nodes = [node for node, level in self.levels.items() if level == len(array)]
