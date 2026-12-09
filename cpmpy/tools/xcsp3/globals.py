@@ -510,7 +510,7 @@ class IfThenElseNum(GlobalFunction):
     def __init__(self, b, x,y):
         super().__init__("IfThenElseNum", (b, x, y))
 
-    def decompose_comparison(self, cmp_op, cpm_rhs):
+    def decompose(self):
         b,x,y = self.args
 
         lbx,ubx = get_bounds(x)
@@ -518,7 +518,7 @@ class IfThenElseNum(GlobalFunction):
         iv = intvar(min(lbx,lby), max(ubx,uby))
         defining = [b.implies(x == iv), (~b).implies(y == iv)]
 
-        return [eval_comparison(cmp_op, iv, cpm_rhs)], defining
+        return iv, defining
 
     def get_bounds(self):
         b,x,y = self.args
