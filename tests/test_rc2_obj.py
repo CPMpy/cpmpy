@@ -250,5 +250,16 @@ class TestRC2Solve:
         assert list(x.value()) == [True, True, False, False, False]
     
 
+@pytest.mark.skipif(not rc2_available, reason="RC2 solver not available")
+def test_rc2_unsat_with_objective():
+    # no solution: objective value must be None, not an error from evaluating unassigned variables
+    x = cp.intvar(0, 3, shape=2, name="x")
+    s = cp.SolverLookup.get("rc2")
+    s += [x[0] >= 2, x[0] <= 1]
+    s.minimize(3 * x[0] + 2 * x[1])
+    assert not s.solve()
+    assert s.objective_value() is None
+
+
 if __name__ == '__main__':
     unittest.main()
