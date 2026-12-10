@@ -1,5 +1,11 @@
 # Change log
 
+## Unreleased
+
+### Breaking changes
+
+* `pindakaas` solver interface uses native Pindakaas integer variables instead of `int2bool`: removes `CPM_pindakaas.ivarmap` and `encoding`, requires `pindakaas>=0.6.1` [#XXXX](https://github.com/CPMpy/cpmpy/pull/XXXX)
+
 ## 1.1.1
 
 ### Added
