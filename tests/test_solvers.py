@@ -1,5 +1,7 @@
 import inspect
 import importlib
+import itertools
+import random
 
 import re
 import tempfile
@@ -8,8 +10,9 @@ import numpy as np
 from shutil import which
 import cpmpy as cp
 from cpmpy.exceptions import MinizincNameException, NotSupportedError
+from cpmpy.expressions.core import Comparison
 from cpmpy.expressions.globalconstraints import GlobalConstraint
-from cpmpy.expressions.utils import argvals
+from cpmpy.expressions.utils import argvals, eval_comparison
 
 from cpmpy.solvers.pysat import CPM_pysat
 from cpmpy.solvers.pindakaas import CPM_pindakaas
@@ -30,6 +33,16 @@ from utils import skip_on_missing_pblib
 
 pysat_available = CPM_pysat.supported()
 pblib_available = importlib.util.find_spec("pypblib") is not None
+
+def assert_same_solutions_as_ortools(constraints, variables):
+    """Assert that `solveAll` over `variables` finds the same solutions with pindakaas and with OR-Tools."""
+    sols = {}
+    for solver in ("ortools", "pindakaas"):
+        found = []
+        cp.Model(constraints).solveAll(solver=solver, display=lambda: found.append(tuple(argvals(variables))))
+        sols[solver] = sorted(found)
+    assert sols["pindakaas"] == sols["ortools"], f"Different solutions for {constraints}"
+
 
 class TestSolvers:
 
@@ -370,6 +383,167 @@ class TestSolvers:
         ps = CPM_pindakaas(model)
         assert ps.solve()
 
+    @pytest.mark.skipif(not CPM_pindakaas.supported(),
+                        reason="pindakaas not installed")
+    def test_pindakaas_integer_variables(self):
+        """Integer variables are native Pindakaas integer variables; compare solutions with OR-Tools."""
+        x, y, z = cp.intvar(-3, 4, shape=3, name=tuple("xyz"))
+        b = cp.boolvar(name="b")
+        c = cp.intvar(2, 2, name="c")  # single value domain
+        constraints = [
+            [x + 2 * y - z <= 3, x != y],
+            [b == (x == 3), y >= z],
+            [b.implies(x + y == 2), (~b).implies(x - z >= 1)],
+            [cp.AllDifferent([x, y, z])],
+            [x * y == z],
+            [cp.Element([x, y, z], y + 3) >= c],
+            [(x != y) | (y != z), x + y + z + c <= 4],
+        ]
+        for cons in constraints:
+            assert_same_solutions_as_ortools(cons, cp.transformations.get_variables.get_variables(cons))
+
+    @pytest.mark.skipif(not CPM_pindakaas.supported(),
+                        reason="pindakaas not installed")
+    def test_pindakaas_integer_values(self):
+        """Values of (unconstrained, trivially constrained, large domain) integer variables, and after UNSAT"""
+        x = cp.intvar(-5, 5, name="x")
+        y = cp.intvar(0, 10 ** 6, name="y")
+        z = cp.intvar(3, 7, name="z")
+        s = CPM_pindakaas()
+        s += [x >= -5, y >= 10 ** 5, z <= 7]  # `x` and `z` constraints are trivially true
+        assert s.solve()
+        assert -5 <= x.value() <= 5 and y.value() >= 10 ** 5 and 3 <= z.value() <= 7
+
+        assert s.solver_var(y) is s.solver_var(y)  # cached
+
+        # variables added after the first solve call
+        w = cp.intvar(0, 3, name="w")
+        s += (w + z == 9)
+        assert s.solve() and w.value() + z.value() == 9
+
+        # unsatisfiable under assumptions; values are cleared
+        a = cp.boolvar(name="a")
+        s += [a.implies(w >= 3), a.implies(z <= 5)]
+        assert not s.solve(assumptions=[a])
+        assert x.value() is None and w.value() is None
+        assert s.solve()  # still satisfiable without the assumption
+
+    @pytest.mark.skipif(not CPM_pindakaas.supported(),
+                        reason="pindakaas not installed")
+    def test_pindakaas_unsatisfiable_during_encoding(self):
+        """A constraint found unsatisfiable during encoding, sets `unsatisfiable`"""
+        x, y = cp.intvar(0, 3, shape=2, name=tuple("xy"))
+        s = CPM_pindakaas()
+        s += (x + y >= 10)
+        assert s.unsatisfiable
+        assert not s.solve()
+        assert s.status().exitstatus == ExitStatus.UNSATISFIABLE
+
+    @pytest.mark.skipif(not CPM_pindakaas.supported(),
+                        reason="pindakaas not installed")
+    def test_pindakaas_implied_integer_linear(self):
+        """Implied linear constraints over integer variables (regression test for the TEMPORARY workaround of a Pindakaas 0.6.1 bug)"""
+        y = cp.intvar(0, 2, name="y")
+        z, b = cp.boolvar(shape=2, name=["z", "b"])
+        cons = [b.implies(y == 0), (~b).implies(y - 3 * z <= -1), (~b).implies(y - z >= 0), ~b]
+        for solver in ("ortools", "pindakaas"):
+            assert cp.Model(cons).solve(solver=solver), solver
+            assert y.value() >= 1 and z.value()
+
+    @pytest.mark.skipif(not CPM_pindakaas.supported(),
+                        reason="pindakaas not installed")
+    @pytest.mark.parametrize("seed", range(30))
+    def test_pindakaas_implied_integer_linear_multiple_conditions(self, seed):
+        """Implied integer linears with several (negated) conditions, negative coefficients and all comparators, against brute force"""
+        rng = random.Random(seed)
+        x, y = cp.intvar(-3, 3, name="x"), cp.intvar(-2, 4, name="y")
+        a, c = cp.boolvar(shape=2, name=["a", "c"])
+        terms = [x, y, a, ~c]
+        weights = [rng.choice([-3, -2, -1, 1, 2, 3]) for _ in terms]
+        op, rhs = rng.choice(["<=", ">=", "=="]), rng.randint(-12, 12)
+        conditions = rng.choice([[a, ~c], [a, c], [~a, ~c]])
+        constraint = Comparison(op, cp.sum([w * t for w, t in zip(weights, terms)]), rhs)
+
+        s = CPM_pindakaas()
+        s.user_vars.update([x, y, a, c])
+        s._post_constraint(constraint, conditions=conditions)  # (private) to post with several conditions at once
+        found = []
+        s.solveAll(display=lambda: found.append(tuple(argvals([x, y, a, c]))), call_from_model=True)
+
+        expected = []
+        for values in itertools.product(range(-3, 4), range(-2, 5), [False, True], [False, True]):
+            for var, val in zip([x, y, a, c], values):
+                var._value = val
+            if not all(cond.value() for cond in conditions) or constraint.value():
+                expected.append(tuple(int(v) for v in values))
+        assert sorted(found) == sorted(expected)
+
+    @pytest.mark.skipif(not CPM_pindakaas.supported(),
+                        reason="pindakaas not installed")
+    def test_pindakaas_implied_linear_large_domain(self):
+        """Implied and reified linear constraints over variables with a large domain (built on a binary encoding) and a small domain"""
+        x = cp.intvar(0, 5000, name="x")
+        w = cp.intvar(-300, 300, name="w")
+        y = cp.intvar(0, 2, name="y")
+        b = cp.boolvar(name="b")
+        window = [x >= 2500, x <= 2503, w >= 199, w <= 202]  # few solutions, to enumerate them
+        for cons in [b.implies(x + 2 * y >= 2503), (~b).implies(x - y == 2500), b == (x + w >= 2701),
+                     (~b).implies(w - y != 200), b.implies(2 * x - w <= 5000)]:
+            assert_same_solutions_as_ortools([cons] + window, [x, w, y, b])
+
+    @pytest.mark.skipif(not CPM_pindakaas.supported(),
+                        reason="pindakaas not installed")
+    def test_pindakaas_zero_coefficients(self):
+        """Terms with coefficient 0 (also arising from products with a variable domain containing 0) are accepted"""
+        x, y = cp.intvar(0, 1, name="x"), cp.intvar(-3, 2, name="y")
+        b = cp.boolvar(name="b")
+        for cons in [cp.sum([0 * x, y]) <= 1, cp.sum([0 * x, 0 * y]) >= 1, cp.sum([0 * x, 0 * y]) <= 1,
+                     x * y < 1, b.implies(cp.sum([0 * x, y]) >= 0), b.implies(cp.sum([0 * b, 0 * y]) >= 1)]:
+            assert_same_solutions_as_ortools(cons, [x, y, b])
+
+    @pytest.mark.skipif(not CPM_pindakaas.supported(),
+                        reason="pindakaas not installed")
+    @pytest.mark.parametrize("seed", range(25))
+    def test_pindakaas_random_integer_models(self, seed):
+        """Fuzz test: small random models over Boolean and integer variables have the same solutions as with OR-Tools"""
+        rng = random.Random(seed)
+        xs = [cp.intvar(rng.randint(-3, 0), rng.randint(1, 3), name=f"x{i}") for i in range(3)]
+        bs = cp.boolvar(shape=2, name=["b0", "b1"])
+        allvars = xs + list(bs)
+
+        def comparison():
+            lhs = cp.sum([rng.choice([-2, -1, 1, 2, 3]) * v for v in rng.sample(allvars, rng.randint(1, 4))])
+            return eval_comparison(rng.choice(["==", "!=", "<", "<=", ">", ">="]), lhs, rng.randint(-4, 4))
+
+        cons = []
+        for _ in range(3):
+            kind = rng.choice(["plain", "reified", "implied", "or", "alldiff", "element"])
+            if kind == "plain":
+                cons.append(comparison())
+            elif kind == "reified":
+                cons.append(rng.choice(bs) == comparison())
+            elif kind == "implied":
+                cons.append(rng.choice([bs[0], ~bs[1]]).implies(comparison()))
+            elif kind == "or":
+                cons.append(comparison() | comparison())
+            elif kind == "alldiff":
+                cons.append(cp.AllDifferent(xs[:2]))
+            else:
+                cons.append(cp.Element(xs, bs[0] + bs[1]) >= rng.randint(-2, 2))
+
+        assert_same_solutions_as_ortools(cons, allvars)
+
+    @pytest.mark.skipif(not CPM_pindakaas.supported(),
+                        reason="pindakaas not installed")
+    def test_pindakaas_assumptions_with_integers(self):
+        """Assumption literals and cores still work when integer variables are present"""
+        x = cp.intvar(0, 5, name="x")
+        a, b = cp.boolvar(shape=2, name=["a", "b"])
+        s = CPM_pindakaas()
+        s += [a.implies(x >= 4), b.implies(x <= 2)]
+        assert s.solve(assumptions=[a]) and x.value() >= 4
+        assert not s.solve(assumptions=[a, b])
+        assert set(s.get_core()) == {a, b}
 
     @pytest.mark.skipif(not CPM_minizinc.supported(),
                         reason="MiniZinc not installed")

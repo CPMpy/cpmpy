@@ -94,7 +94,7 @@ class TestTransInt2Bool:
         else:
             return f"{val}"
 
-    @pytest.mark.requires_solver("pindakaas", "pysat")
+    @pytest.mark.requires_solver("pysat")
     @pytest.mark.parametrize(
         ("constraint", "encoding"),
         itertools.product(CONSTRAINTS, ENCODINGS),
