@@ -46,8 +46,10 @@ def to_cnf(constraints, csemap=None, ivarmap=None, encoding="auto"):
     # add, transform, and encode constraints into CNF/clauses
     slv += constraints
 
-    # now we read the pdk.CNF back to cpmpy constraints by mapping from `pdk.Lit` to CPMpy lit
-    cpmpy_vars = {str(slv.solver_var(x).var()): x for x in slv._int2bool_user_vars()}
+    cpmpy_vars = dict()
+    for x in slv._int2bool_user_vars():
+        lit = slv.solver_var(x)
+        cpmpy_vars[str(lit.var())] = ~x if lit.is_negated() else x # handle negative literals
 
     # if a user variable `x` does not occur in any clause, it should be added as `x | ~x`
     free_vars = set(cpmpy_vars.values())
