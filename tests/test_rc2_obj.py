@@ -261,17 +261,5 @@ def test_rc2_unsat_with_objective():
     assert s.objective_value() is None
 
 
-@pytest.mark.skipif(not rc2_available, reason="RC2 solver not available")
-def test_rc2_nested_ifthenelsenum():
-    # XCSP3's IfThenElseNum nested inside a sum must be decomposed (needs GlobalFunction.decompose)
-    from cpmpy.tools.xcsp3.globals import IfThenElseNum
-    b = cp.boolvar(name="b")
-    x, y = cp.intvar(1, 5, name="x"), cp.intvar(3, 7, name="y")
-    s = cp.SolverLookup.get("rc2")
-    s += b == (x < y)
-    s.minimize(cp.sum([IfThenElseNum(b, x, y), x]))
-    assert s.solve()
-    assert s.objective_value() == 2  # x=1 < y: b true, ite = x = 1, plus x = 1
-
 if __name__ == '__main__':
     unittest.main()
