@@ -60,7 +60,7 @@ from packaging.version import Version
 from cpmpy.transformations.comparison import only_numexpr_equality
 from cpmpy.transformations.reification import reify_rewrite, only_bv_reifies
 from ..exceptions import NotSupportedError
-from .solver_interface import SolverInterface, SolverStatus, ExitStatus, Callback
+from .solver_interface import SolverInterface, SolverStatus, ExitStatus, Callback, SolverFeature
 from ..expressions.core import Expression, Comparison, Operator, BoolVal, ExprLike, NestedBoolExprLike
 from ..expressions.variables import _BoolVarImpl, _NumVarImpl, NegBoolView, boolvar
 from ..expressions.globalconstraints import GlobalConstraint
@@ -90,6 +90,10 @@ class CPM_gcs(SolverInterface):
     https://github.com/ciaranm/glasgow-constraint-solver/blob/main/python/python_test.py
     """
 
+    supported_features = frozenset({
+        SolverFeature.SAT, SolverFeature.ISAT, SolverFeature.ALLSAT,
+        SolverFeature.OPT, SolverFeature.PROOF,
+    })
     supported_global_constraints = frozenset({"alldifferent", "table", "negative_table", "inverse", "circuit", "xor",
                                               "min", "max", "abs", "mul", "div", "mod", "pow", "element", "count", "nvalue"})
     supported_reified_global_constraints = frozenset()

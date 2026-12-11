@@ -53,7 +53,7 @@ from ..transformations.normalize import simplify_boolean, toplevel_list
 from ..transformations.negation import push_down_negation
 from ..transformations.reification import only_bv_reifies, only_implies
 from ..transformations.safening import no_partial_functions
-from .solver_interface import ExitStatus, SolverInterface
+from .solver_interface import ExitStatus, SolverInterface, SolverFeature
 
 
 class CPM_pindakaas(SolverInterface):
@@ -76,6 +76,9 @@ class CPM_pindakaas(SolverInterface):
 
     """
 
+    supported_features = frozenset({
+        SolverFeature.SAT, SolverFeature.ASAT, SolverFeature.ISAT,
+    })
     supported_global_constraints = frozenset()
     supported_reified_global_constraints = frozenset()
 

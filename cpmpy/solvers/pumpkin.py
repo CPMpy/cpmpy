@@ -45,7 +45,7 @@ import numpy as np
 from packaging.version import Version
 
 from cpmpy.exceptions import NotSupportedError
-from .solver_interface import SolverInterface, SolverStatus, ExitStatus
+from .solver_interface import SolverInterface, SolverStatus, ExitStatus, SolverFeature
 from ..expressions.core import Expression, Comparison, Operator, BoolVal, NestedBoolExprLike
 from ..expressions.globalconstraints import Cumulative, GlobalConstraint, NoOverlap
 from ..expressions.variables import _BoolVarImpl, NegBoolView, _IntVarImpl, _NumVarImpl, intvar, boolvar
@@ -72,6 +72,10 @@ class CPM_pumpkin(SolverInterface):
     - ``pum_solver``: the pumpkin.Model() object
     """
 
+    supported_features = frozenset({
+        SolverFeature.SAT, SolverFeature.ASAT, SolverFeature.ALLSAT,
+        SolverFeature.OPT, SolverFeature.PROOF,
+    })
     supported_global_constraints = frozenset({"alldifferent", "cumulative", "no_overlap", "table", "negative_table", "indomain",
                                               "min", "max", "abs", "mul", "div", "element"})
     supported_reified_global_constraints = frozenset()

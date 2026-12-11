@@ -57,7 +57,7 @@ import warnings
 from typing import Optional, List
 import cpmpy as cp
 
-from .solver_interface import SolverInterface, SolverStatus, ExitStatus, Callback
+from .solver_interface import SolverInterface, SolverStatus, ExitStatus, Callback, SolverFeature
 from ..expressions.core import Expression, Comparison, Operator, BoolVal, NestedBoolExprLike
 from ..expressions.utils import argvals, argval, eval_comparison, flatlist, is_any_list, is_bool, is_num, is_int
 from ..expressions.variables import _BoolVarImpl, NegBoolView, _IntVarImpl, _NumVarImpl, intvar, boolvar
@@ -87,6 +87,10 @@ class CPM_cplex(SolverInterface):
     Documentation of the solver's own Python API:
     https://ibmdecisionoptimization.github.io/docplex-doc/mp/docplex.mp.model.html
     """
+    supported_features = frozenset({
+        SolverFeature.SAT,
+        SolverFeature.OPT, SolverFeature.IOPT, SolverFeature.FLOBJ, SolverFeature.PAR,
+    })
     supported_global_constraints = frozenset({"min", "max", "abs"})
 
     @staticmethod

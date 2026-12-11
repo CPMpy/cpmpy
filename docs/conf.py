@@ -15,6 +15,13 @@ import sys
 sys.path.insert(0, os.path.abspath('..'))
 sys.path.insert(0, os.path.abspath('../..'))
 import cpmpy
+from cpmpy.solvers.utils import SolverLookup
+
+# Capabilities column of the solver table in index.rst.
+rst_prolog = "\n".join(
+    f".. |caps-{name}| replace:: {solver.capability_string()}"
+    for name, solver in SolverLookup.base_solvers()
+) + "\n"
 
 
 # -- Project information -----------------------------------------------------

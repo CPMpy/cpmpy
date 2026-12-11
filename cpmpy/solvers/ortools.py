@@ -50,7 +50,7 @@ from typing import Optional, List, Iterable
 import warnings  # for stdout checking
 import numpy as np
 
-from .solver_interface import SolverInterface, SolverStatus, ExitStatus, Callback
+from .solver_interface import SolverInterface, SolverStatus, ExitStatus, Callback, SolverFeature
 from ..exceptions import NotSupportedError
 from ..expressions.core import Expression, Comparison, Operator, BoolVal, NestedBoolExprLike, BoolExprLike, ListLike
 from ..expressions.globalconstraints import DirectConstraint
@@ -85,6 +85,10 @@ class CPM_ortools(SolverInterface):
     https://developers.google.com/optimization/reference/python/sat/python/cp_model
     """
 
+    supported_features = frozenset({
+        SolverFeature.SAT, SolverFeature.ASAT, SolverFeature.ALLSAT,
+        SolverFeature.OPT, SolverFeature.FLOBJ, SolverFeature.PAR,
+    })
     supported_global_constraints = frozenset({"alldifferent", "xor", "table", "negative_table", "cumulative", "reservoir", "reservoir_optional", "circuit",
                                               "inverse", "no_overlap", "regular", "cumulative_optional", "no_overlap_optional",
                                               "min", "max", "abs", "mul", "div", "mod", "pow", "element"})

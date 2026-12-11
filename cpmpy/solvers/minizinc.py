@@ -66,7 +66,7 @@ from packaging.version import Version
 
 import numpy as np
 
-from .solver_interface import SolverInterface, SolverStatus, ExitStatus, Callback
+from .solver_interface import SolverInterface, SolverStatus, ExitStatus, Callback, SolverFeature
 from ..exceptions import MinizincNameException, MinizincBoundsException, MinizincPathException, NotSupportedError
 from ..expressions.core import Expression, Comparison, Operator, BoolVal, NestedBoolExprLike
 from ..expressions.python_builtins import any as cpm_any
@@ -96,6 +96,9 @@ class CPM_minizinc(SolverInterface):
     https://minizinc-python.readthedocs.io/
     """
 
+    supported_features = frozenset({
+        SolverFeature.SAT, SolverFeature.OPT, SolverFeature.FLOBJ,
+    })
     supported_global_constraints = frozenset({"alldifferent", "alldifferent_except_0", "alldifferent_except_n", "allequal",
                                               "inverse", "ite", "xor", "table", "indomain", "negative_table", "mdd", "regular", "cumulative", "cumulative_optional", "circuit", "gcc",
                                               "increasing", "decreasing",

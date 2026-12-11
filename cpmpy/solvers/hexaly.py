@@ -48,7 +48,7 @@ from typing import Optional, List
 import time
 import warnings
 
-from .solver_interface import SolverInterface, SolverStatus, ExitStatus, Callback
+from .solver_interface import SolverInterface, SolverStatus, ExitStatus, Callback, SolverFeature
 from ..expressions.core import Expression, Comparison, Operator, BoolVal, NestedBoolExprLike
 from ..expressions.globalconstraints import GlobalConstraint, DirectConstraint
 from ..expressions.globalfunctions import GlobalFunction, FloatSum
@@ -73,6 +73,10 @@ class CPM_hexaly(SolverInterface):
     https://www.hexaly.com/docs/last/pythonapi/index.html
     """
 
+    supported_features = frozenset({
+        SolverFeature.SAT, SolverFeature.ISAT, SolverFeature.ALLSAT,
+        SolverFeature.OPT, SolverFeature.IOPT, SolverFeature.FLOBJ,
+    })
     supported_global_constraints = frozenset({"min", "max", "abs", "mul", "div", "pow", "element", "nvalue", "nvalue_except",  # no mod, CPMpy rounds towards zero
                                                    "alldifferent", "xor"}) 
     supported_reified_global_constraints = frozenset({"alldifferent", "xor"})

@@ -14,6 +14,7 @@
     .. autosummary::
         :nosignatures:
 
+        SolverFeature
         SolverInterface
         SolverStatus
         ExitStatus
@@ -35,6 +36,31 @@ from ..transformations.normalize import toplevel_list
 
 Callback: TypeAlias = Expression | ListLike[Expression] | Callable[[], None] # type alias to as display argument in solve and solveAll
 
+class SolverFeature(str, Enum):
+    """
+    Capability advertised by a solver interface.
+
+    Values are the abbreviations in the documentation feature table.
+    ``ASAT`` is satisfaction under assumptions together with unsat-core extraction.
+    """
+    SAT = "SAT"
+    ASAT = "ASAT"
+    ISAT = "ISAT"
+    ALLSAT = "ALLSAT"
+    OPT = "OPT"
+    IOPT = "IOPT"
+    FLOBJ = "FLOBJ"
+    PAR = "PAR"
+    PROOF = "PROOF"
+    KC = "KC"
+
+# Order used by capability_string(): satisfaction, optimisation, other.
+_FEATURE_GROUPS: tuple[tuple[SolverFeature, ...], ...] = (
+    (SolverFeature.SAT, SolverFeature.ASAT, SolverFeature.ISAT, SolverFeature.ALLSAT),
+    (SolverFeature.OPT, SolverFeature.IOPT, SolverFeature.FLOBJ),
+    (SolverFeature.PAR, SolverFeature.PROOF, SolverFeature.KC),
+)
+
 class SolverInterface(object):
     """
         Abstract class for defining solver interfaces. All classes implementing
@@ -44,6 +70,32 @@ class SolverInterface(object):
     supported_global_constraints: frozenset[str] = frozenset()  # global constraints supported by the solver (e.g., AllDifferent...)
     supported_reified_global_constraints: frozenset[str] = frozenset()  # global constraints supported in reified context
     supported_half_reified_global_constraints: frozenset[str] = frozenset()  # global constraints supported as toplevel `BE -> Global`
+    supported_features: frozenset[SolverFeature] = frozenset()  # capabilities advertised by this interface
+
+    @classmethod
+    def supports(cls, feature: SolverFeature) -> bool:
+        """
+            Returns whether this solver interface advertises ``feature``.
+
+            Asking here does not replace ``NotSupportedError`` on optional methods.
+            Use it to decide whether to call a capability such as assumptions or optimisation.
+        """
+        return feature in cls.supported_features
+
+    @classmethod
+    def capability_string(cls) -> str:
+        """
+            Docs-table cell for this solver, for example ``SAT ASAT ALLSAT - OPT FLOBJ - PAR``.
+
+            Groups, in order, are satisfaction, optimisation, and other.
+            Empty groups are omitted. Groups are separated by `` - ``.
+        """
+        groups = []
+        for group in _FEATURE_GROUPS:
+            present = [feature.value for feature in group if feature in cls.supported_features]
+            if present:
+                groups.append(" ".join(present))
+        return " - ".join(groups)
 
     # REQUIRED functions:
     @staticmethod

@@ -47,7 +47,7 @@ import warnings
 import time
 
 
-from .solver_interface import SolverInterface, SolverStatus, ExitStatus, Callback
+from .solver_interface import SolverInterface, SolverStatus, ExitStatus, Callback, SolverFeature
 from .. import DirectConstraint
 from ..expressions.core import Expression, Comparison, Operator, BoolVal, NestedBoolExprLike
 from ..expressions.globalconstraints import Cumulative, CumulativeOptional, GlobalConstraint, NoOverlap, NoOverlapOptional
@@ -74,6 +74,9 @@ class CPM_cpo(SolverInterface):
 
     """
 
+    supported_features = frozenset({
+        SolverFeature.SAT, SolverFeature.OPT, SolverFeature.PAR,
+    })
     supported_global_constraints = frozenset({"alldifferent", 'inverse', 'table', 'indomain', "negative_table", "gcc",
                                               'cumulative', 'cumulative_optional', 'no_overlap', 'no_overlap_optional',
                                               "min", "max", "abs", "mul", "div", "mod", "pow", "element", "nvalue"})

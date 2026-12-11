@@ -49,7 +49,7 @@ import warnings
 import cpmpy as cp
 from cpmpy.transformations.negation import push_down_negation, push_down_negation_objective
 
-from .solver_interface import SolverInterface, SolverStatus, ExitStatus, Callback
+from .solver_interface import SolverInterface, SolverStatus, ExitStatus, Callback, SolverFeature
 from ..exceptions import NotSupportedError
 from ..expressions.core import Expression, Comparison, Operator, BoolVal, NestedBoolExprLike
 from ..expressions.globalfunctions import FloatSum
@@ -85,6 +85,10 @@ class CPM_gurobi(SolverInterface):
     https://docs.gurobi.com/projects/optimizer/en/current/reference/python.html
     """
 
+    supported_features = frozenset({
+        SolverFeature.SAT, SolverFeature.ISAT,
+        SolverFeature.OPT, SolverFeature.IOPT, SolverFeature.FLOBJ, SolverFeature.PAR,
+    })
     supported_global_constraints = frozenset({"min", "max", "abs", "mul", "pow"})
     supported_reified_global_constraints = frozenset()
 

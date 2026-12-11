@@ -33,94 +33,96 @@ Supported solvers
      - **Notes**
    * - :doc:`OR-Tools <api/solvers/ortools>`
      - CP (LCG)
-     - SAT ASAT ALLSAT - OPT FLOBJ - PAR
+     - |caps-ortools|
      - pip
      - The default solver
    * - :doc:`Pumpkin <api/solvers/pumpkin>`
      - CP (LCG)
-     - SAT ASAT ALLSAT - OPT - PROOF
+     - |caps-pumpkin|
      - local install (maturin)
      - 
    * - :doc:`GCS <api/solvers/gcs>`
      - CP
-     - SAT ISAT ALLSAT - OPT - PROOF
+     - |caps-gcs|
      - pip
      -
    * - :doc:`Choco <api/solvers/choco>`
      - CP
-     - SAT ISAT ALLSAT - OPT
+     - |caps-choco|
      - pip
      - 
    * - :doc:`CP Optimizer <api/solvers/cpo>`
      - CP
-     - SAT - OPT - PAR
+     - |caps-cpo|
      - pip + local + (aca.) license
      - 
    * - :doc:`MiniZinc <api/solvers/minizinc>`
      - CP
-     - SAT - OPT FLOBJ
+     - |caps-minizinc|
      - pip + local install
      - Communicates through textfiles
    * - :doc:`Z3 <api/solvers/z3>`
      - SMT
-     - SAT ASAT ISAT - OPT FLOBJ
+     - |caps-z3|
      - pip
      - 
    * - :doc:`Hexaly <api/solvers/hexaly>`
      - Global Opt.
-     - SAT ISAT ALLSAT - OPT IOPT FLOBJ
+     - |caps-hexaly|
      - pip + local + (aca.) licence
      -
    * - :doc:`HiGHS <api/solvers/highs>`
      - ILP
-     - SAT ISAT - OPT IOPT FLOBJ - PAR
+     - |caps-highs|
      - pip
      - 
    * - :doc:`SCIP <api/solvers/scip>`
      - ILP
-     - SAT ISAT - OPT IOPT - PAR
+     - |caps-scip|
      - pip + local install
      - 
    * - :doc:`Gurobi <api/solvers/gurobi>`
      - ILP
-     - SAT ISAT - OPT IOPT FLOBJ - PAR
+     - |caps-gurobi|
      - pip + (aca.) license
      - 
    * - :doc:`CPLEX <api/solvers/cplex>`
      - ILP
-     - SAT - OPT IOPT FLOBJ - PAR
+     - |caps-cplex|
      - pip + local + (aca.) license
      - 
    * - :doc:`Exact <api/solvers/exact>`
      - Pseudo-Boolean
-     - SAT ASAT ISAT ALLSAT - OPT IOPT - PROOF
+     - |caps-exact|
      - pip >3.10 (Linux, Win)
      - Manual installation on Mac possible
    * - :doc:`RC2 <api/solvers/rc2>`
      - MaxSAT
-     - OPT
+     - |caps-rc2|
      - pip
      - 
    * - :doc:`Hermax <api/solvers/hermax>`
      - MaxSAT
-     - SAT ASAT ISAT - OPT
+     - |caps-hermax|
      - pip
      - CP-level modeling API over MaxSAT backends
    * - :doc:`Pindakaas <api/solvers/pindakaas>`
      - SAT
-     - SAT ASAT ISAT
+     - |caps-pindakaas|
      - pip
      - Automatically encodes PB to SAT
    * - :doc:`PySAT <api/solvers/pysat>`
      - SAT
-     - SAT ASAT ISAT
+     - |caps-pysat|
      - pip
      - 
    * - :doc:`PySDD <api/solvers/pysdd>`
      - Decis. Diagram
-     - SAT ISAT ALLSAT - KC 
+     - |caps-pysdd|
      - pip
      - only Boolean variables (CPMpy transformation incomplete)
+
+The Capabilities cells are filled from each solver's ``capability_string()``. ``cpmpy version --features`` prints the same strings.
 
 Native capability abbreviations:
     * SAT: Satisfaction, ASAT: Satisfaction under Assumptions+core extraction, ISAT: Incremental Satisfaction, ALLSAT: All solution enumeration

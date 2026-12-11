@@ -46,7 +46,7 @@
 from functools import reduce
 from typing import Iterable, Optional
 
-from .solver_interface import SolverInterface, SolverStatus, ExitStatus, Callback
+from .solver_interface import SolverInterface, SolverStatus, ExitStatus, Callback, SolverFeature
 from ..exceptions import NotSupportedError
 from ..expressions.core import Expression, BoolVal, NestedBoolExprLike
 from ..expressions.variables import _BoolVarImpl, NegBoolView, _NumVarImpl, boolvar
@@ -74,6 +74,9 @@ class CPM_pysdd(SolverInterface):
     https://pysdd.readthedocs.io/en/latest/classes/SddManager.html
     """
 
+    supported_features = frozenset({
+        SolverFeature.SAT, SolverFeature.ISAT, SolverFeature.ALLSAT, SolverFeature.KC,
+    })
     supported_global_constraints = frozenset({"xor"})
     supported_reified_global_constraints = frozenset({"xor"})
     supported_half_reified_global_constraints = supported_reified_global_constraints

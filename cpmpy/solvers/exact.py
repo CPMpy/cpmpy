@@ -55,7 +55,7 @@ from packaging.version import Version
 
 from cpmpy.transformations.negation import push_down_negation, push_down_negation_objective
 
-from .solver_interface import SolverInterface, SolverStatus, ExitStatus, Callback
+from .solver_interface import SolverInterface, SolverStatus, ExitStatus, Callback, SolverFeature
 from ..expressions.core import Expression, Comparison, Operator, BoolVal, NestedBoolExprLike
 from ..expressions.globalfunctions import Multiplication
 from ..expressions.variables import intvar, boolvar, _BoolVarImpl, NegBoolView, _IntVarImpl, _NumVarImpl
@@ -86,6 +86,10 @@ class CPM_exact(SolverInterface):
     https://gitlab.com/nonfiction-software/exact/-/tree/main/python_examples
     """
 
+    supported_features = frozenset({
+        SolverFeature.SAT, SolverFeature.ASAT, SolverFeature.ISAT, SolverFeature.ALLSAT,
+        SolverFeature.OPT, SolverFeature.IOPT, SolverFeature.PROOF,
+    })
     supported_global_constraints = frozenset({"mul"})
     supported_reified_global_constraints = frozenset()
 

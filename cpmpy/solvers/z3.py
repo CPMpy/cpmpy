@@ -50,7 +50,7 @@
 from typing import Optional, Iterable
 
 from cpmpy.transformations.get_variables import get_variables
-from .solver_interface import SolverInterface, SolverStatus, ExitStatus
+from .solver_interface import SolverInterface, SolverStatus, ExitStatus, SolverFeature
 from ..exceptions import NotSupportedError
 from ..expressions.core import Expression, Comparison, Operator, BoolVal, NestedBoolExprLike
 from ..expressions.globalconstraints import GlobalConstraint, DirectConstraint
@@ -79,6 +79,10 @@ class CPM_z3(SolverInterface):
         Terminology note: a 'model' for z3 is a solution!
     """
 
+    supported_features = frozenset({
+        SolverFeature.SAT, SolverFeature.ASAT, SolverFeature.ISAT,
+        SolverFeature.OPT, SolverFeature.FLOBJ,
+    })
     supported_global_constraints = frozenset({"alldifferent", "xor", "ite", "div", "mul", "mod"})
     supported_reified_global_constraints = supported_global_constraints
     supported_half_reified_global_constraints = supported_reified_global_constraints

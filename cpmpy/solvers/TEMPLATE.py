@@ -53,7 +53,7 @@ import warnings
 
 from packaging.version import Version
 
-from .solver_interface import SolverInterface, SolverStatus, ExitStatus, Callback
+from .solver_interface import SolverInterface, SolverStatus, ExitStatus, Callback, SolverFeature
 from ..expressions.core import Expression, Comparison, Operator, NestedBoolExprLike
 from ..expressions.variables import _BoolVarImpl, NegBoolView, _IntVarImpl, _NumVarImpl
 from ..expressions.utils import is_num, is_int, is_any_list, is_boolexpr, argvals
@@ -78,6 +78,10 @@ class CPM_template(SolverInterface):
     Documentation of the solver's own Python API:
     <URL to docs or source code>
     """
+
+    # [GUIDELINE] capabilities from SolverFeature, rendered by capability_string().
+    #           Also add a ``|caps-<SOLVER_NAME>|`` cell in docs/index.rst.
+    supported_features = frozenset({SolverFeature.SAT})
 
     # [GUIDELINE] list all supported global constraints and global functions
     #           (e.g., 'alldifferent', 'max', 'element', ...)

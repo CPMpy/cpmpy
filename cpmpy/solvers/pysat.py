@@ -60,7 +60,7 @@ from threading import Timer
 from typing import Optional, List, Iterable, Set
 import warnings
 
-from .solver_interface import SolverInterface, SolverStatus, ExitStatus
+from .solver_interface import SolverInterface, SolverStatus, ExitStatus, SolverFeature
 from ..exceptions import NotSupportedError
 from ..expressions.core import Expression, Comparison, Operator, BoolVal, NestedBoolExprLike
 from ..expressions.variables import _NumVarImpl, _BoolVarImpl, _IntVarImpl, NegBoolView
@@ -99,6 +99,9 @@ class CPM_pysat(SolverInterface):
 
     """
 
+    supported_features = frozenset({
+        SolverFeature.SAT, SolverFeature.ASAT, SolverFeature.ISAT,
+    })
     supported_global_constraints = frozenset()
     supported_reified_global_constraints = frozenset()
     _proof = None

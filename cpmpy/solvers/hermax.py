@@ -45,7 +45,7 @@ from packaging.version import Version
 
 from cpmpy.expressions.globalfunctions import GlobalFunction
 
-from .solver_interface import SolverInterface, SolverStatus, ExitStatus
+from .solver_interface import SolverInterface, SolverStatus, ExitStatus, SolverFeature
 from ..exceptions import NotSupportedError
 from ..expressions.core import Expression, Comparison, Operator, BoolVal, NestedBoolExprLike
 from ..expressions.globalconstraints import GlobalConstraint
@@ -103,6 +103,9 @@ class CPM_hermax(SolverInterface):
     https://hermax.readthedocs.io/
     """
 
+    supported_features = frozenset({
+        SolverFeature.SAT, SolverFeature.ASAT, SolverFeature.ISAT, SolverFeature.OPT,
+    })
     # CP-level globals Hermax encodes natively
     supported_global_constraints = frozenset({
         "alldifferent", "alldifferent_except_0", "alldifferent_except_n", "allequal_except_n",

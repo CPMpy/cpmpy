@@ -256,3 +256,18 @@ class SolverLookup():
                 # For main solvers, show version if available
                 version = version if version else "Not found" if installed else "-"
                 print(f"{basename:<25} {'Yes' if installed else 'No':<10} {version:<15}")
+
+    @classmethod
+    def print_features(cls):
+        """
+        Prints the capabilities each solver interface advertises.
+
+        One row per base solver. This does not depend on the solver being installed,
+        and it does not list subsolvers: features are declared on the solver class.
+        """
+        rows = [(name, solver.capability_string()) for name, solver in cls.base_solvers()]
+        name_width = max([len("Solver"), *(len(name) for name, _caps in rows)])
+        print(f"{'Solver':<{name_width}}  Capabilities")
+        print("-" * (name_width + 2 + len("Capabilities")))
+        for name, capabilities in rows:
+            print(f"{name:<{name_width}}  {capabilities}")

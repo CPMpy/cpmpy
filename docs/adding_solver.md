@@ -20,7 +20,8 @@ Now, to get your solver known and easy to use, you also have to register it in a
 
   * ``cpmpy/solvers/utils.py`` in the `SolverLookup.base_solvers()` function, the SOLVER_NAME you choose there is the one users will use when calling `model.solve(solver=<SOLVER_NAME>)`
   * ``README.md`` so the world knows its in CPMpy
-  * ``docs/index.rst`` so the world knows its capabilities. To test for incremental capabilities, use the ``examples/advanced/test_incremental_solving.py`` script
+  * ``supported_features`` on the solver class, a set of :class:`~cpmpy.solvers.solver_interface.SolverFeature` values. ``capability_string()`` renders that set as the docs-table cell, and ``cpmpy version --features`` prints it. In ``docs/index.rst``, put ``|caps-<SOLVER_NAME>|`` in the Capabilities column; ``docs/conf.py`` fills in the text.
+  * ``docs/index.rst`` so the world knows its technology, installation and notes (the Capabilities cell is the substitution above). To test for incremental capabilities, use the ``examples/advanced/test_incremental_solving.py`` script
   * ``docs/api/solvers/`` needs a `.rst` file for your solver, to appear in CPMpy's [API documentation](./api/solvers.rst) (copy one of the other solvers' file and make the necessary changes)
   * ``cpmpy/solvers/__init__.py`` in the *"List of classes"*, the imports and the all, so its easy to import from cpmpy.solvers
   * ``mypy.ini`` if your solver is not typed, you should set ignore_missing_imports for it here

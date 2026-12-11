@@ -54,7 +54,7 @@ import os
 
 from threading import Timer
 
-from .solver_interface import SolverStatus, ExitStatus
+from .solver_interface import SolverStatus, ExitStatus, SolverFeature
 from .pysat import CPM_pysat
 from ..exceptions import NotSupportedError
 from ..transformations.get_variables import get_variables
@@ -82,6 +82,8 @@ class CPM_rc2(CPM_pysat):
         the PySAT docs use 'model' to refer to a solution.
 
     """
+
+    supported_features = frozenset({SolverFeature.OPT})
 
     def __init__(self, cpm_model=None, subsolver=None):
         """

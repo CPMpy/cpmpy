@@ -46,7 +46,7 @@ import warnings
 import numpy as np
 import numpy.typing as npt
 
-from .solver_interface import Callback, SolverInterface, SolverStatus, ExitStatus
+from .solver_interface import Callback, SolverInterface, SolverStatus, ExitStatus, SolverFeature
 from ..exceptions import NotSupportedError
 from ..expressions.core import Expression, BoolVal, Comparison, Operator, NestedBoolExprLike
 from ..expressions.utils import is_any_list, is_num, is_int
@@ -77,6 +77,10 @@ class CPM_highs(SolverInterface):
     https://ergo-code.github.io/HiGHS/dev/interfaces/python/model-py/
     """
 
+    supported_features = frozenset({
+        SolverFeature.SAT, SolverFeature.ISAT,
+        SolverFeature.OPT, SolverFeature.IOPT, SolverFeature.FLOBJ, SolverFeature.PAR,
+    })
     # HiGHS does not have native global constraints in the CPMpy sense
     supported_global_constraints = frozenset()
     supported_reified_global_constraints = frozenset()

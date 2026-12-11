@@ -50,7 +50,7 @@ from packaging.version import Version
 import warnings
 
 from ..transformations.normalize import toplevel_list
-from .solver_interface import SolverInterface, SolverStatus, ExitStatus, Callback
+from .solver_interface import SolverInterface, SolverStatus, ExitStatus, Callback, SolverFeature
 from ..expressions.core import Expression, Comparison, Operator, BoolVal, NestedBoolExprLike
 from ..expressions.globalconstraints import Cumulative, DirectConstraint
 from ..expressions.variables import _NumVarImpl, _IntVarImpl, _BoolVarImpl, NegBoolView, intvar
@@ -84,6 +84,9 @@ class CPM_choco(SolverInterface):
 
     """
 
+    supported_features = frozenset({
+        SolverFeature.SAT, SolverFeature.ISAT, SolverFeature.ALLSAT, SolverFeature.OPT,
+    })
     supported_global_constraints = frozenset({"alldifferent", "alldifferent_except_0", "allequal",
                                     "table", 'negative_table', "short_table", "regular", "indomain",
                                     "cumulative", "no_overlap", "circuit", "gcc", "inverse", "precedence",

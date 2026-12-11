@@ -32,7 +32,7 @@
 import warnings
 from typing import Optional
 
-from .solver_interface import SolverInterface, SolverStatus, ExitStatus
+from .solver_interface import SolverInterface, SolverStatus, ExitStatus, SolverFeature
 from ..exceptions import NotSupportedError
 from ..expressions.core import Expression, BoolVal, Comparison, Operator, NestedBoolExprLike
 from ..expressions.variables import _BoolVarImpl, NegBoolView, _NumVarImpl
@@ -65,6 +65,10 @@ class CPM_scip(SolverInterface):
     The `DirectConstraint`, when used, calls a function on the `scip_model` object.
     """
 
+    supported_features = frozenset({
+        SolverFeature.SAT, SolverFeature.ISAT,
+        SolverFeature.OPT, SolverFeature.IOPT, SolverFeature.FLOBJ, SolverFeature.PAR,
+    })
     # Globals we keep and how they are translated in add():
     # - "xor": addConsXor();
     # - "abs": addCons(abs(x) <= k);

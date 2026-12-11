@@ -9,6 +9,7 @@ Usage:
 
 Commands:
     version   Show the CPMpy library version and the versions of installed solver backends.
+              Pass --features to also list the capabilities each solver interface advertises.
 """
 
 import argparse
@@ -19,6 +20,9 @@ import cpmpy as cp
 def command_version(args):
     print(f"CPMpy version: {__version__}")
     cp.SolverLookup().print_version()
+    if args.features:
+        print()
+        cp.SolverLookup().print_features()
 
 def main():
     parser = argparse.ArgumentParser(description="CPMpy command line interface")
@@ -26,6 +30,7 @@ def main():
 
     # cpmpy version
     version_parser = subparsers.add_parser("version", help="Show version information on CPMpy and its solver backends")
+    version_parser.add_argument("--features", action="store_true", help="Also list the capabilities each solver interface advertises")
     version_parser.set_defaults(func=command_version)
 
     args = parser.parse_args()
