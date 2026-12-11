@@ -99,3 +99,16 @@ class TestToCnf:
         assert len(sols) < 100, sols
         return sols
 
+
+    @pytest.mark.parametrize("i", range(20))
+    def test_negated_user_var_in_int_encoding(self, i):
+        # `b == (x < 1)` makes the encoding of `x` reuse `~b`, so both `b` and `~b` map to the same pdk variable;
+        # depending on set iteration order (i.e. on variable name hashes), the literals of `b` were flipped
+        b0, b1 = cp.boolvar(shape=2, name=[f"b0_{i}", f"b1_{i}"])
+        x = cp.intvar(0, 3, name=f"x_{i}")
+        cons = [(x < 1) == b1, 3 * b0 == x]
+        vs = cp.cpm_array([b0, b1, x])
+        ivarmap = dict()
+        cnf = to_cnf(cons, ivarmap=ivarmap)
+        assert self.allsols(cons, vs) == self.allsols(cnf, vs, ivarmap=ivarmap)
+        assert cp.Model(cons + cnf).solve()
