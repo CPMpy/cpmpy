@@ -325,6 +325,14 @@ A good example is the `AllDifferent()` global constraint that ensures all its ar
 However, a solver that has specialised datastructures for this constraint specifically does not need to create the decomposition. Furthermore, solvers can implement specialised algorithms that can propagate strictly stronger than the decomposed constraints can.
 
 
+For a worked example with overlapping groups, see
+[Cube Sudoku with shared decision variables](cube_sudoku.md).
+
+```{toctree}
+:hidden:
+
+cube_sudoku
+```
 
 #### Global constraints
 
