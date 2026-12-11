@@ -202,8 +202,7 @@ def test_maximize(solver):
 @pytest.mark.usefixtures("solver")
 @skip_on_missing_pblib(skip_on_exception_only=True)
 def test_objective_value_with_auxiliary_vars(solver):
-    """objective_value() must use the user's expression, not the flattened one.
-
+    """
     Constraints and the objective share subexpressions. Flattening introduces
     auxiliary variables for those, and those auxiliaries are not user variables,
     so they get no value after solve. A solver that stores the flattened objective
