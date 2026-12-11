@@ -201,6 +201,25 @@ def test_maximize(solver):
 
 @pytest.mark.usefixtures("solver")
 @skip_on_missing_pblib(skip_on_exception_only=True)
+def test_unsat_objective_value(solver):
+    """No solution: objective_value() is None"""
+    solver_name = solver
+    solver_class = SolverLookup.lookup(solver_name)
+    s = solver_class() if solver_name != "z3" else solver_class(subsolver="opt")
+
+    x = cp.intvar(0, 3, shape=2, name="x")
+    try:
+        s += [x[0] >= 2, x[0] <= 1]
+        s.minimize(3 * x[0] + 2 * x[1])
+        has_sol = s.solve()
+    except (NotImplementedError, NotSupportedError):
+        pytest.skip(f"{solver_name} does not support this optimisation model")
+
+    assert not has_sol
+    assert s.objective_value() is None
+
+@pytest.mark.usefixtures("solver")
+@skip_on_missing_pblib(skip_on_exception_only=True)
 def test_objective_value_with_auxiliary_vars(solver):
     """
     Constraints and the objective share subexpressions. Flattening introduces
