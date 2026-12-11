@@ -67,7 +67,7 @@ from typing import Any, Literal, Optional, overload
 import numpy as np
 import cpmpy as cp  # to avoid circular import
 from .core import Expression, ExprLike, BoolExprLike, ListLike, BoolVal
-from .utils import is_num, is_int, is_boolexpr, get_bounds, argval
+from .utils import is_num, is_int, is_bool, is_boolexpr, get_bounds, argval
 
 # NumPy ufunc -> Python operator (single source of truth for NDVarArray.__array_ufunc__)
 _ND_UFUNCS: dict[np.ufunc, Callable[..., Any]] = {
@@ -514,32 +514,68 @@ class NDVarArray(np.ndarray):
     def __getitem__(self, index):  # TODO: any typing would have to be compatible with supertype "numpy.ndarray"
         # array access, check if variables are used in the indexing
 
-        # index is single expression: direct element (1D only)
+        # index is single expression: direct element
         if isinstance(index, Expression):
-            if self.ndim != 1:
-                raise NotImplementedError("CPMpy does not support returning an array from an Element constraint. Provide an index for each dimension (comma separated indices). If you really need this, please report on github.")
-            return cp.Element(self, index)
+            if self.ndim == 1:
+                return cp.Element(self, index)
+            index = (index,)  # e.g. arr[a] on a 2D array, same as arr[a, :]
 
         # multi-dimensional index
         if isinstance(index, tuple) and any(isinstance(el, Expression) for el in index):
 
-            if len(index) != self.ndim:
-                raise NotImplementedError("CPMpy does not support returning an array from an Element constraint. Provide an index for each dimension (comma separated indices). If you really need this, please report on github.")
-
+            # ellipsis support
+            # x[a, ...], x[..., a], x[a, ..., b]
+            ellipsis_pos = [i for i, idx in enumerate(index) if idx is Ellipsis]
+            if len(ellipsis_pos) > 1:
+                raise IndexError("an index can only have a single ellipsis ('...')")
+            # `...` and new axes (`None`) do not index a dimension of the array
+            n_indexed = sum(1 for idx in index if idx is not Ellipsis and idx is not None)
+            if n_indexed > self.ndim:
+                raise IndexError(f"too many indices for array: array is {self.ndim}-dimensional, but {n_indexed} were indexed")
+            if ellipsis_pos:  # expand `...` into as many full slices as needed
+                pos = ellipsis_pos[0]
+                index = index[:pos] + (slice(None),) * (self.ndim - n_indexed) + index[pos + 1:]
+                
             # eliminate constant indices to reduce dimensionality
             selector = []
             new_indices = []
+            var_axes = []  # position of the axes indexed by an expression, in the reduced array
+            n_kept = 0
             for idx in index:
                 if isinstance(idx, Expression):
                     selector.append(slice(None))  # keep this axis (equivalent to `:` when used as index), to pass to element constraint
                     new_indices.append(idx)
+                    var_axes.append(n_kept)
+                    n_kept += 1
+                elif isinstance(idx, slice):
+                    selector.append(idx)  # constant slice, axis is kept in the result
+                    n_kept += 1
+                elif idx is None:
+                    selector.append(None)  # numpy new axis of length 1, kept in the result
+                    n_kept += 1
+                elif is_bool(idx):
+                    raise TypeError(f"Boolean constant {idx} cannot be combined with decision variable indices: "
+                                    f"numpy treats boolean indices as masks. Use an integer index instead.")
+                elif is_int(idx):
+                    selector.append(idx)  # constant index, axis is removed
                 else:
-                    selector.append(idx)  # constant index
+                    raise NotImplementedError(f"CPMpy does not support combining decision variable indices with index {idx}. If you really need this, please report on github.")
             arr = self[tuple(selector)]
 
-            if len(new_indices) == 1:
-                return cp.Element(arr, new_indices[0])
-            return cp.NDElement(arr, new_indices)
+            # move the axes indexed by an expression to the front, remaining (sliced) axes form the shape of the result
+            k = len(new_indices)
+            arr = np.moveaxis(arr, var_axes, list(range(k)))
+            out_shape = arr.shape[k:]
+
+            def make_element(sub):
+                if k == 1:
+                    return cp.Element(sub, new_indices[0])
+                return cp.NDElement(sub, new_indices)
+
+            if len(out_shape) == 0:
+                return make_element(arr)
+            # one element constraint per position in the sliced axes, e.g. arr[:, a] -> [arr[0, a], arr[1, a], ...]
+            return cpm_array([make_element(arr[(slice(None),) * k + pos]) for pos in np.ndindex(*out_shape)]).reshape(out_shape)
 
         # vectorized indexing: arr[idx_array] -> [arr[idx0], arr[idx1], ...] (shape of index)
         if isinstance(index, (list, np.ndarray)):
