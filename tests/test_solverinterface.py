@@ -281,7 +281,7 @@ def test_solver_var(solver):
     # Test with integer variable
 
     # SAT solvers encode integers to Booleans via int2bool, not via solver_var
-    if solver_name in ("pysat", "pindakaas", "rc2", "pysdd"):
+    if solver_name in ("pysat", "rc2", "pysdd"):
         return
 
     # Test with integer variable
