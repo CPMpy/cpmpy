@@ -199,6 +199,30 @@ def test_maximize(solver):
     assert solver.objective_value() == 10
     assert solver.status().exitstatus == ExitStatus.OPTIMAL
 
+@pytest.mark.usefixtures("solver")
+@skip_on_missing_pblib(skip_on_exception_only=True)
+def test_objective_value_with_auxiliary_vars(solver):
+    """
+    Constraints and the objective share subexpressions. Flattening introduces
+    auxiliary variables for those, and those auxiliaries are not user variables,
+    so they get no value after solve. A solver that stores the flattened objective
+    then cannot evaluate it.
+    """
+    solver_name = solver
+    solver_class = SolverLookup.lookup(solver_name)
+    s = solver_class() if solver_name != "z3" else solver_class(subsolver="opt")
+
+    d = cp.intvar(0, 5, shape=3, name="d")
+    try:
+        s += [d[0] * d[0] >= 4, d[1] * d[1] <= 9]
+        s.minimize(cp.sum(d * d))
+        has_sol = s.solve()
+    except (NotImplementedError, NotSupportedError):
+        pytest.skip(f"{solver_name} does not support this optimisation model")
+
+    assert has_sol
+    assert s.objective_value() == sum(v.value() ** 2 for v in d) == 4
+
 # solver_var() tests
 @pytest.mark.usefixtures("solver")
 @skip_on_missing_pblib(skip_on_exception_only=True)
