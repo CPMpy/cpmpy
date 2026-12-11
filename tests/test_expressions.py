@@ -6,7 +6,7 @@ import numpy as np
 from cpmpy.expressions.variables import boolvar, intvar, cpm_array
 from cpmpy.expressions.globalfunctions import Maximum, Abs
 from cpmpy.expressions.variables import NDVarArray
-from cpmpy.expressions.core import Comparison, Operator, Expression
+from cpmpy.expressions.core import Comparison, Operator, Expression, format_arg
 from cpmpy.expressions.utils import eval_comparison, get_bounds
 
 from cpmpy.exceptions import MinizincNameException, NotSupportedError, TypeError as CPMpyTypeError
@@ -999,3 +999,129 @@ class TestUtils:
             assert isinstance(expr, Comparison)
             assert str(expr.args[0]) == "x"
             assert expr.args[1] == True# should always put the constant on the right
+
+
+class TestStrRepr:
+    def test_list_and_array_share_repr(self):
+        x = cp.intvar(0, 3, shape=3, name="x")
+        lst = list(x)
+        idx = cp.intvar(0, 2, name="i")
+        same = [
+            (cp.Element(x, idx), cp.Element(lst, idx)),
+            (cp.LexLess(x, x), cp.LexLess(lst, lst)),
+            (cp.Inverse(x, x), cp.Inverse(lst, lst)),
+            (cp.Table(x, [[0, 1, 2], [1, 2, 0]]), cp.Table(lst, [[0, 1, 2], [1, 2, 0]])),
+        ]
+        for left, right in same:
+            assert repr(left) == repr(right)
+            assert bool(left == right)
+
+    def test_variable_description_is_only_in_str(self):
+        v = cp.intvar(0, 5, name="v")
+        v.set_description("the decision")
+        assert v.name == "v"
+        assert str(v) == "the decision"
+        assert repr(v) == "v"
+        assert str(v >= 1) == "the decision >= 1"
+        assert repr(v >= 1) == "v >= 1"
+
+        a, b, c = cp.boolvar(shape=3, name=list("abc"))
+        a.set_description("alpha")
+        assert str(a | b) == "(alpha) or (b)"
+        assert repr(a | b) == "(a) or (b)"
+        assert str(a | b | c) == "or(alpha, b, c)"
+        assert repr(a | b | c) == "or(a, b, c)"
+
+    def test_expression_description_is_only_in_str(self):
+        a, b, c = cp.boolvar(shape=3, name=list("abc"))
+        child = a | b
+        child.set_description("either")
+        parent = child.implies(c)
+        assert str(child) == "either"
+        assert repr(child) == "(a) or (b)"
+        assert str(parent) == "(either) -> (c)"
+        assert repr(parent) == "((a) or (b)) -> (c)"
+
+    def test_same_description_keeps_repr_unique(self):
+        x, y = cp.intvar(0, 10, shape=2, name=["x", "y"])
+        x.set_description("same")
+        y.set_description("same")
+        assert str(x >= 2) == str(y >= 2) == "same >= 2"
+        assert repr(x >= 2) == "x >= 2"
+        assert repr(y >= 2) == "y >= 2"
+        assert hash(x >= 2) != hash(y >= 2)
+
+        a, b = cp.boolvar(shape=2, name=["a", "b"])
+        c1, c2 = (a | b), (a & b)
+        c1.set_description("same")
+        c2.set_description("same")
+        assert str(c1) == str(c2) == "same"
+        assert repr(c1) != repr(c2)
+
+    def test_nested_description_options(self):
+        a, b, c = cp.boolvar(shape=3, name=list("abc"))
+
+        child = a | b
+        child.set_description("either", override_print=False)
+        parent = child.implies(c)
+        assert str(parent) == "((a) or (b)) -> (c)"
+        assert repr(parent) == "((a) or (b)) -> (c)"
+
+        child = a | b
+        child.set_description("either", full_print=True)
+        parent = child.implies(c)
+        assert str(parent) == "(either -- (a) or (b)) -> (c)"
+        assert repr(parent) == "((a) or (b)) -> (c)"
+
+    def test_numpy_and_python_constants_share_repr(self):
+        x = cp.intvar(0, 5, shape=3, name="x")
+        idx = cp.intvar(0, 2, name="i")
+        same = [
+            (x[0] >= np.int64(2), x[0] >= 2),
+            (x[0] + np.int64(2), x[0] + 2),
+            (np.int64(3) * x[0], 3 * x[0]),
+            (x[0] // np.int64(3), x[0] // 3),
+            (cp.sum(np.array([1, 2, 3]) * x), cp.sum([1, 2, 3] * x)),
+            (cp.max([x[0], np.int64(4)]), cp.max([x[0], 4])),
+            (cp.Count(x, np.int64(2)), cp.Count(x, 2)),
+            (cp.InDomain(x[0], np.array([1, 2])), cp.InDomain(x[0], [1, 2])),
+            (cp.Element(np.array([1, 2, 3]), idx), cp.Element([1, 2, 3], idx)),
+            (x[0] == np.bool_(True), x[0] == True),
+        ]
+        for left, right in same:
+            assert repr(left) == repr(right)
+            assert hash(left) == hash(right)
+
+    def test_numpy_strings_share_repr(self):
+        assert format_arg(np.str_("a"), canonical=True) == format_arg("a", canonical=True) == "'a'"
+        assert format_arg(np.array(["a", "b"]), canonical=True) == format_arg(["a", "b"], canonical=True) == "['a', 'b']"
+        assert format_arg(np.str_("a"), canonical=False) == format_arg("a", canonical=False) == "a"
+
+    def test_encoding_name_ignores_description(self):
+        from cpmpy.transformations.int2bool import IntVarEnc, IntVarEncDirect
+
+        iv = cp.intvar(0, 2, name="iv")
+        iv.set_description("the choice")
+        named = IntVarEnc.NAMED
+        IntVarEnc.NAMED = True
+        try:
+            enc = IntVarEncDirect(iv)
+        finally:
+            IntVarEnc.NAMED = named
+        assert iv.name == "iv"
+        assert [lit.name for lit in enc.vars()] == ["BV[iv == 0]", "BV[iv == 1]", "BV[iv == 2]"]
+
+    @pytest.mark.parametrize("container", [list, tuple, np.array, cpm_array], ids=["list", "tuple", "ndarray", "NDVarArray"])
+    def test_operator_container_does_not_change_str_repr(self, container):
+        x = cp.intvar(0, 3, shape=3, name="x")
+        b = cp.boolvar(shape=3, name="b")
+
+        cases = [
+            (Operator("sum", container(list(x))), "sum(x[0], x[1], x[2])"),
+            (Operator("and", container(list(b))), "and(b[0], b[1], b[2])"),
+            (Operator("or", container(list(b))), "or(b[0], b[1], b[2])"),
+            (Operator("wsum", [container([1, 2, 3]), container(list(x))]), "sum([1, 2, 3] * [x[0], x[1], x[2]])"),
+        ]
+        for expr, expected in cases:
+            assert str(expr) == expected
+            assert repr(expr) == expected

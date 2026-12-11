@@ -28,7 +28,7 @@ class TestCSE:
 
         assert len(flat_cons) == 2
         fc = flat_cons[0]
-        assert str(fc) == "alldifferent(x,IV0,z)"
+        assert str(fc) == "alldifferent(x, IV0, z)"
         assert len(self.csemap) == 1
 
         assert str(next(iter(self.csemap.flat_map.keys()))) == "(y) + (y)"
@@ -50,7 +50,7 @@ class TestCSE:
         
         assert str(flat_cons[0]) == "(BV0) or (BV1)"
         assert str(flat_cons[1]) == "(sum(x, y, z) >= 11) == (BV0)"
-        assert str(flat_cons[2]) == "(alldifferent(x,y,z)) == (BV1)"
+        assert str(flat_cons[2]) == "(alldifferent(x, y, z)) == (BV1)"
         
         # next time we use x + y + z <= 10, it should replace it with BV0
         nested_cons2 = ((x + y + z >= 11) ^ cp.boolvar(name="a"))
@@ -220,7 +220,7 @@ class TestCSE:
         cons = cp.max([x,y,z]) <= 42
         eq_cons = only_numexpr_equality([cons], csemap=self.csemap)
         
-        assert set([str(c) for c in eq_cons]) == {"(max(x,y,z)) == (IV0)", "IV0 <= 42"}
+        assert set([str(c) for c in eq_cons]) == {"(max(x, y, z)) == (IV0)", "IV0 <= 42"}
         assert len(self.csemap) == 1
         
         # next time we use max([x,y,z]) it should replace it with IV0
@@ -237,7 +237,7 @@ class TestCSE:
         lin_cons = linearize_constraint([cons], supported={"max"}, csemap=self.csemap)
         
         assert len(lin_cons) == 2
-        assert str(lin_cons[0]) == "(max(x,y)) <= (IV0)"
+        assert str(lin_cons[0]) == "(max(x, y)) <= (IV0)"
         assert str(lin_cons[1]) == "sum([1, -1] * [z, IV0]) == 1"
         
         # next time we use z - 1 it should replace it with IV0
@@ -253,10 +253,10 @@ class TestCSE:
         assert len(cons) == 3
         assert len(self.csemap) == 5 # also stored flat constraints
         csemap_should = {'(x) + (y)': 'IV0', # flat expr
-                         'max((x) + (y),z)': 'IV1', # orig expr
-                         'max(IV0,z)': 'IV1', # flat expr
-                         'min((x) + (y),z)': 'IV2', # orig expr
-                         'min(IV0,z)': 'IV2'} # flat expr
+                         'max((x) + (y), z)': 'IV1', # orig expr
+                         'max(IV0, z)': 'IV1', # flat expr
+                         'min((x) + (y), z)': 'IV2', # orig expr
+                         'min(IV0, z)': 'IV2'} # flat expr
         assert {str(key) : str(val) for key, val in self.csemap.flat_map.items()} == csemap_should
 
         # assume we did some transformations before
@@ -265,9 +265,9 @@ class TestCSE:
         flat_obj, cons = flatten_objective(obj, csemap=self.csemap)
         assert len(cons) == 2# just replaced max with aux var
         assert len(self.csemap) == 4 # also store flat constraints
-        csemap_should = {'max((x) + (y),z)': 'aux', # the one we put in
-                         'min((x) + (y),z)': 'IV4', # orig expr
-                         'min(IV3,z)': 'IV4', # flat expr
+        csemap_should = {'max((x) + (y), z)': 'aux', # the one we put in
+                         'min((x) + (y), z)': 'IV4', # orig expr
+                         'min(IV3, z)': 'IV4', # flat expr
                          '(x) + (y)': 'IV3'} # flat expr
         assert {str(key): str(val) for key, val in self.csemap.flat_map.items()} == csemap_should
 
