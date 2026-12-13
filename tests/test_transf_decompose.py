@@ -1,3 +1,7 @@
+from itertools import product
+
+import pytest
+
 import cpmpy as cp
 from cpmpy.expressions.globalconstraints import GlobalConstraint
 from cpmpy.expressions.globalfunctions import GlobalFunction
@@ -51,6 +55,29 @@ class TestTransfDecomp:
         cons = [cp.AllDifferent(ivs) < (bv)]
         assert str(decompose_in_tree(cons)) == \
                          "[(and((x) != (y), (x) != (z), (y) != (z))) < (bv)]"
+
+    def test_regular_negation(self):
+        # Issue #692. A missing transition rejects the entire word, even if more symbols follow.
+        x = cp.intvar(0, 2, shape=2)
+        reg = cp.Regular(x, [(2, 0, 7), (7, 1, 7)], 2, [7])
+        neg, = decompose_in_tree([~reg], supported={"regular"})
+        assert isinstance(neg, cp.Regular)
+        assert reg.nodes == [2, 7]  # a sink with normalized id 2 must not overwrite the start
+        restored, = decompose_in_tree([~neg], supported={"regular"})
+        for word in product(range(3), repeat=2):
+            for var, val in zip(x, word):
+                var._value = val
+            assert reg.value() == (word == (0, 1))
+            assert neg.value() == (word != (0, 1))
+            assert restored.value() == reg.value()
+
+    @pytest.mark.requires_solver("ortools")
+    def test_regular_negation_under_implication(self, solver):
+        # When the guard is false, each word must still be enumerated exactly once.
+        x = cp.intvar(0, 2, shape=2)
+        reg = cp.Regular(x, [("a", 0, "b"), ("b", 1, "b")], "a", ["b"])
+        model = cp.Model(cp.boolvar().implies(~reg))
+        assert model.solveAll(solver=solver) == 9 + 8
 
     def test_decompose_num(self):
 
