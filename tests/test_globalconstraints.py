@@ -833,6 +833,20 @@ class TestGlobal:
         assert cp.Model(cons + [~b, x == [0, 0, 2]]).solve()
         assert not cp.Model(cons + [~b, x == [1, 0, 0]]).solve()
 
+    def test_mdd_construction_many_paths(self):
+        # layered DAG with 2 nodes per level: 2^n paths but only 2n+1 nodes, construction must be linear in #nodes
+        n = 40
+        x = cp.intvar(0, 1, shape=n)
+        transitions = [("r", 0, ("a", 1)), ("r", 1, ("b", 1))]
+        for l in range(1, n - 1):
+            for node in "ab":
+                for v in (0, 1):
+                    transitions.append(((node, l), v, ("ab"[v], l + 1)))
+        transitions += [(("a", n - 1), v, "sink") for v in (0, 1)] + [(("b", n - 1), v, "sink") for v in (0, 1)]
+        mdd = cp.MDD(x, [(str(a), v, str(b)) for a, v, b in transitions], start="r")
+        assert mdd.sink_node == "sink"
+
+
     def test_mdd(self):
         x = cp.intvar(0, 3, shape=3)
 

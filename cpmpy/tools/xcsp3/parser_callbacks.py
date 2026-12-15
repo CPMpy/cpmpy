@@ -256,14 +256,15 @@ class CallbacksCPMPy(Callbacks):
                 self.cpm_model += xglobals.NotInDomain(self.get_cpm_var(x), self.unroll(values))
 
     def ctr_extension(self, scope: list[Variable], tuples: list, positive: bool, flags: set[str]):
-        def strwildcard(x):
-            if isinstance(x, _Star):
-                return '*'
-            return x
-
         if 'starred' in flags:
             cpm_vars = self.vars_from_node(scope)
-            exttuples = [tuple([strwildcard(x) for x in tup]) for tup in tuples]
+            # templated (group) constraints share one tuples object: convert only once
+            cached = getattr(self, "_starred_cache", None)
+            if cached is not None and cached[0] is tuples:
+                exttuples = cached[1]
+            else:
+                exttuples = [tuple('*' if isinstance(x, _Star) else x for x in tup) for tup in tuples]
+                self._starred_cache = (tuples, exttuples)
             if positive:
                 self.cpm_model += cp.ShortTable(cpm_vars, exttuples)
             else:
