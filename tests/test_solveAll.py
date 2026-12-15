@@ -6,6 +6,24 @@ from cpmpy.solvers.solver_interface import ExitStatus
 @pytest.mark.usefixtures("solver")
 class TestSolveAll:
 
+    @pytest.mark.requires_solver("z3")
+    @pytest.mark.parametrize("solution_limit, expected_count", [(None, 3), (2, 2)])
+    def test_generic_solveall_keeps_last_solution(self, solver, solution_limit, expected_count):
+        """Exhausting generic enumeration must not erase the last solution (#788)."""
+        x = cp.intvar(0, 2, shape=2, name="x")
+        model = cp.Model(x[0] > x[1])
+        solutions = []
+
+        count = model.solveAll(
+            solver=solver,
+            solution_limit=solution_limit,
+            display=lambda: solutions.append(x.value().tolist()),
+        )
+
+        assert count == expected_count
+        assert x.value().tolist() == solutions[-1]
+        assert model.constraints[0].value()
+
     def test_status_solveall(self, solver):
         if solver == "hexaly":
             pytest.skip("hexaly cannot proveably find all solutions, so status is never OPTIMAL")
