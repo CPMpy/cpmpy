@@ -1150,7 +1150,7 @@ class MDD(GlobalConstraint):
         self.levels : dict[int | str, int] = {self.root_node: 0}
         current_nodes = [self.root_node]
         for level in range(len(array)):
-            new_nodes = {}  # dict as ordered set: visit each node once per level, not once per path
+            new_nodes: dict[int | str, None] = {}  # dict as ordered set: visit each node once per level, not once per path
             for id1 in current_nodes:
                 for id2 in self.mapping[id1].values():
                     new_nodes[id2] = None
