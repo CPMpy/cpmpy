@@ -720,7 +720,7 @@ class CPM_ortools(SolverInterface):
                         if is_true_cst(lit):
                             return self.ort_model.Add(False)
                         if not is_false_cst(lit):
-                            self.add([lit == False])
+                            self.add([lit == False] if condition is None else [condition.implies(lit == False)])
                         ort_arcs.append((ort_tail, ort_head, False))
                         continue
                     if is_true_cst(lit):
