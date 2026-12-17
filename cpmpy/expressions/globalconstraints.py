@@ -911,6 +911,38 @@ class Regular(GlobalConstraint):
         # normalize node_ids to be 0..n-1, allows for smaller domains
         self.node_map = {n: i for i, n in enumerate(self.nodes)}
 
+    def _normalized_transitions(self, complete: bool) -> tuple[list[tuple[int, int, int]], int]:
+        """Return transitions on consecutive state ids and the number of states."""
+        arr, rows, _, _ = self.args
+        transitions = [(self.node_map[s], v, self.node_map[t]) for s, v, t in rows]
+        n_states = len(self.nodes)
+        if complete:
+            # Keep the sink local. Its normalized id may coincide with a user node id.
+            lbs, ubs = get_bounds(arr)
+            alphabet = range(min(lbs), max(ubs) + 1)
+            sink = n_states
+            transitions.extend((self.node_map[n], v, sink) for n in self.nodes for v in alphabet
+                               if (n, v) not in self.trans_dict)
+            if len(transitions) > len(rows):
+                transitions.extend((sink, v, sink) for v in alphabet)
+                n_states += 1
+        return transitions, n_states
+
+    def _complement(self) -> Expression:
+        """Complement the DFA, accepting words that take a missing transition as well."""
+        arr, rows, start, accepting = self.args
+        if len(arr) == 0:
+            return BoolVal(start not in accepting)
+        if len(accepting) == 0:
+            return BoolVal(True)
+        if len(self.trans_dict) != len(rows):
+            # Swapping accepting states only complements deterministic automata.
+            return ~self
+
+        transitions, n_states = self._normalized_transitions(complete=True)
+        finals = {self.node_map[n] for n in accepting}
+        return Regular(arr, transitions, self.node_map[start], [i for i in range(n_states) if i not in finals])
+
     def decompose_positive(self) -> tuple[list[Expression], list[Expression]]:
         return self.decompose(complete=False)
 
@@ -925,24 +957,11 @@ class Regular(GlobalConstraint):
         """
         # Decompose to transition table using Table constraints
 
-        arr, transitions, start, accepting = self.args
+        arr, _, start, accepting = self.args
         if len(accepting) == 0:
             return [cp.BoolVal(False)], [] # no accepting states, cannot be satisfied
 
-        lbs, ubs = get_bounds(arr)
-        lb, ub = min(lbs), max(ubs)
-
-        transitions = [[self.node_map[n_in], v, self.node_map[n_out]] for n_in, v, n_out in transitions]
-        n_states = len(self.nodes)
-
-        if complete:
-            # add a sink node for transitions that are not defined. When the Regular constraint is in positive context, this is not needed
-            # The sink only exists in normalized ids: it is not added to self.nodes/self.node_map (solver interfaces read those),
-            # and a user node id may coincide with the sink's normalized id.
-            sink = n_states
-            n_states += 1
-            transitions.extend([[self.node_map[n], v, sink] for n in self.nodes for v in range(lb, ub + 1) if (n, v) not in self.trans_dict])
-            transitions.extend([[sink, v, sink] for v in range(lb, ub + 1)])
+        transitions, n_states = self._normalized_transitions(complete)
 
         id_start = self.node_map[start]
         start_transitions = [[v, e] for s, v, e in transitions if s == id_start]

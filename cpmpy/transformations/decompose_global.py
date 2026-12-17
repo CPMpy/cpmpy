@@ -27,7 +27,7 @@ import numpy as np
 
 from .cse import CSEMap
 from ..expressions.core import Expression, BoolVal, Operator
-from ..expressions.globalconstraints import GlobalConstraint
+from ..expressions.globalconstraints import GlobalConstraint, Regular
 from ..expressions.globalfunctions import GlobalFunction
 from ..expressions.variables import NDVarArray, cpm_array
 from ..expressions.python_builtins import all as cpm_all
@@ -91,6 +91,13 @@ def decompose_in_tree(lst_of_expr: list[Expression],
     newlist: list[Expression] = []
     changed = False
     for expr in lst_of_expr:
+        # A complemented DFA can be posted natively at the top level. Keep nested
+        # negations on the reified path to avoid free state variables under an inactive guard.
+        if ("regular" in supported and isinstance(expr, Operator) and expr.name == "not"
+                and isinstance(expr.args[0], Regular)):
+            expr = expr.args[0]._complement()
+            changed = True
+
         if isinstance(expr, GlobalConstraint) and expr.name not in supported:
             # toplevel/positive global constraint, decompose
             changed = True
