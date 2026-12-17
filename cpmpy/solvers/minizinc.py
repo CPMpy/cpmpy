@@ -602,7 +602,7 @@ class CPM_minizinc(SolverInterface):
                 supported_reified=self.supported_reified_global_constraints,
                 csemap=self._csemap,
             )
-            self.add(decomp_cons)
+            self.add(decomp_cons, auxiliary=True)
             mzn_obj = self._convert_expression(obj)
 
         # do not add it to the mzn_model yet, supports only one 'solve' entry
@@ -633,7 +633,7 @@ class CPM_minizinc(SolverInterface):
                                      csemap=self._csemap)
         return cpm_cons
 
-    def add(self, cpm_expr: NestedBoolExprLike) -> "CPM_minizinc":
+    def add(self, cpm_expr: NestedBoolExprLike, auxiliary: bool = False) -> "CPM_minizinc":
         """
             Translate a CPMpy constraint to MiniZinc string and add it to the solver
 
@@ -648,11 +648,13 @@ class CPM_minizinc(SolverInterface):
 
             Arguments:
                 cpm_expr (NestedBoolExprLike): CPMpy expression, or list thereof
+                auxiliary (bool): if True, the variables of `cpm_expr` are not registered as user variables. Solver interfaces use it for the constraints they create themselves.
 
             Returns:
                 self
         """
-        get_variables(cpm_expr, collect=self.user_vars)
+        if not auxiliary:
+            get_variables(cpm_expr, collect=self.user_vars)
         # transform and post the constraints
         for cpm_con in self.transform(cpm_expr):
             # Get text expression, add to the solver

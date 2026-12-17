@@ -396,7 +396,7 @@ class CPM_ortools(SolverInterface):
                                                 csemap=self._csemap)
             obj, flat_cons = flatten_objective(obj, csemap=self._csemap)
 
-            self.add(safe_cons+decomp_cons+flat_cons)
+            self.add(safe_cons+decomp_cons+flat_cons, auxiliary=True)
             ort_obj = self._make_numexpr(obj)
 
         if minimize:
@@ -471,7 +471,7 @@ class CPM_ortools(SolverInterface):
         cpm_cons = only_numexpr_equality(cpm_cons, supported=frozenset(["sum", "wsum", "sub"]), csemap=self._csemap)  # supports >, <, !=
         return cpm_cons
 
-    def add(self, cpm_expr: NestedBoolExprLike) -> "CPM_ortools":
+    def add(self, cpm_expr: NestedBoolExprLike, auxiliary: bool = False) -> "CPM_ortools":
         """
             Eagerly add a constraint to the underlying solver.
 
@@ -486,12 +486,14 @@ class CPM_ortools(SolverInterface):
 
             Arguments:
                 cpm_expr (NestedBoolExprLike): CPMpy expression, or list thereof
+                auxiliary (bool): if True, the variables of `cpm_expr` are not registered as user variables. Solver interfaces use it for the constraints they create themselves.
 
             Returns:
                 self
         """
         # add new user vars to the set
-        get_variables(cpm_expr, collect=self.user_vars)
+        if not auxiliary:
+            get_variables(cpm_expr, collect=self.user_vars)
 
         # transform and post the constraints
         for con in self.transform(cpm_expr):
@@ -580,7 +582,7 @@ class CPM_ortools(SolverInterface):
                     x,y = lhs.args
                     if get_bounds(y)[0] <= 0: # not supported, but result of modulo is agnositic to sign of second arg
                         y, link = get_or_make_var(-lhs.args[1], csemap=self._csemap)
-                        self.add(link)
+                        self.add(link, auxiliary=True)
                     return self.ort_model.AddModuloEquality(ortrhs, *self.solver_vars([x,y]))
                 elif lhs.name == 'pow':
                     # only `POW(b,2) == IV` supported, post as b*b == IV
@@ -594,7 +596,7 @@ class CPM_ortools(SolverInterface):
                         new_lhs = 1
                         for exp in range(n):
                             new_lhs, new_cons = get_or_make_var(b * new_lhs, csemap=self._csemap)
-                            self.add(new_cons)
+                            self.add(new_cons, auxiliary=True)
                         return self.ort_model.Add(eval_comparison("==", self.solver_var(new_lhs), ortrhs))
 
 
@@ -636,17 +638,17 @@ class CPM_ortools(SolverInterface):
                 else:
                     start, dur, end, demand, cap = args
                 is_present, pres_cons = self._get_task_presence(is_present, len(start), condition)
-                self.add(pres_cons)
+                self.add(pres_cons, auxiliary=True)
 
                 # ensure duration is non-negative
                 dur, dur_cons = get_nonneg_args(dur, is_present)
-                self.add(dur_cons)
+                self.add(dur_cons, auxiliary=True)
                 # ensure demand is non-negative
                 demand, demand_cons = get_nonneg_args(demand, is_present)
-                self.add(demand_cons)
+                self.add(demand_cons, auxiliary=True)
                 # make interval variables
                 tasks, task_cons = self._get_ort_intervals(start, dur, end, is_present)
-                self.add(task_cons)
+                self.add(task_cons, auxiliary=True)
 
                 return self.ort_model.AddCumulative(tasks, self.solver_vars(demand), self.solver_var(cap))
 
@@ -661,14 +663,14 @@ class CPM_ortools(SolverInterface):
                 else:
                     start, dur, end = args
                 is_present, pres_cons = self._get_task_presence(is_present, len(start), condition)
-                self.add(pres_cons)
+                self.add(pres_cons, auxiliary=True)
 
                 # ensure duration is non-negative
                 dur, dur_cons = get_nonneg_args(dur, is_present)
-                self.add(dur_cons)
+                self.add(dur_cons, auxiliary=True)
                 # make interval variables
                 tasks, task_cons = self._get_ort_intervals(start, dur, end, is_present)
-                self.add(task_cons)
+                self.add(task_cons, auxiliary=True)
 
                 if any(lb <= 0 <= ub for lb, ub in zip(*get_bounds(dur))):
                     # OR-Tools has strict semantics, see 'no_overlap'
@@ -704,7 +706,7 @@ class CPM_ortools(SolverInterface):
                         bv, cons = get_or_make_var(x[i] == j, csemap=self._csemap)
                         arc_vars[(i,j)] = bv
                         extra_cons.append(cons)
-                self.add(extra_cons)
+                self.add(extra_cons, auxiliary=True)
                 ort_arcs = [(i,j, self.solver_var(b)) for (i,j), b in arc_vars.items()]
                 return self.ort_model.AddCircuit(ort_arcs)
             elif cpm_expr.name == 'inverse':
@@ -717,7 +719,7 @@ class CPM_ortools(SolverInterface):
                     # replace with constant variable instead
                     if not hasattr(self, "_true_var"):
                         self._true_var = boolvar()
-                        self.add(self._true_var)
+                        self.add(self._true_var, auxiliary=True)
                     args = [a if not is_true_cst(a) else self._true_var for a in cpm_expr.args]
 
                 # remove false constants

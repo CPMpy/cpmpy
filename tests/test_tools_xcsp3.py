@@ -34,3 +34,15 @@ class TestCallbacksCPMPy:
         assert callbacks.get_cpm_var("k") is v
         # constants still pass through untouched
         assert callbacks.get_cpm_var(5) == 5
+
+
+@pytest.mark.requires_solver("ortools")
+def test_ort_subcircuit_user_vars(solver):
+    # the arc literals that OrtSubcircuit posts are auxiliary, not user variables
+    from cpmpy.tools.xcsp3.globals import OrtSubcircuit
+    succ = cp.intvar(0, 3, shape=4, name="succ")
+    s = cp.SolverLookup.get(solver)
+    s += OrtSubcircuit(list(succ))
+    assert s.user_vars == set(succ)
+    assert s.solve()
+    assert s.user_vars == set(succ)

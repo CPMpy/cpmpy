@@ -1,10 +1,14 @@
+import ast
+import inspect
+
 import pytest
 
-from cpmpy.solvers.solver_interface import ExitStatus
+from cpmpy.solvers.solver_interface import ExitStatus, SolverInterface
 from cpmpy.solvers.utils import SolverLookup
 import cpmpy as cp
 from cpmpy.expressions.utils import is_any_list
 from cpmpy.exceptions import NotSupportedError
+from cpmpy.transformations.get_variables import get_variables
 from utils import skip_on_missing_pblib
 
 @pytest.mark.usefixtures("solver")
@@ -82,6 +86,69 @@ def test_add_constraint(solver):
 
     solver += [sum(bvar) == 2]
     assert len(solver.user_vars) == 3
+
+
+def _user_vars_cases():
+    """Constraints for which at least one solver interface posts constraints over auxiliary variables it introduced."""
+    s, d, h = cp.intvar(0, 1, name="s"), cp.intvar(-1, 1, name="d"), cp.intvar(-1, 1, name="h")
+    p, b = cp.boolvar(name="p"), cp.boolvar(name="b")
+    return {
+        "cumulative_optional_negative_duration": cp.CumulativeOptional([s], [d], demand=1, capacity=1, is_present=[p]),  # issue #1152
+        "no_overlap_optional_negative_duration": cp.NoOverlapOptional([s], [d], is_present=[p]),
+        "half_reified_cumulative_negative_duration": b.implies(cp.Cumulative([s], [d], demand=1, capacity=1)),
+        "cumulative_optional_negative_demand": cp.CumulativeOptional([s], [1], demand=[h], capacity=1, is_present=[p]),
+        "cumulative_variable_durations": cp.Cumulative(cp.intvar(0, 3, shape=2, name="st"), cp.intvar(0, 2, shape=2, name="du"),
+                                                       demand=1, capacity=1),
+        "modulo_negative_divisor": cp.intvar(0, 5, name="x") % cp.intvar(-3, -1, name="y") == cp.intvar(-5, 5, name="z"),
+        "power_three": cp.intvar(-2, 2, name="x") ** 3 == cp.intvar(-8, 8, name="y"),
+        "circuit": cp.Circuit(cp.intvar(0, 2, shape=3, name="succ")),
+        "xor_with_true": cp.Xor(list(cp.boolvar(shape=2, name="q")) + [True]),
+        "reified_not_equal_sum": b == (cp.intvar(0, 3, name="x") + cp.intvar(0, 3, name="y") != 3),
+    }
+
+
+@pytest.mark.usefixtures("solver")
+@skip_on_missing_pblib(skip_on_exception_only=True)
+@pytest.mark.parametrize("case", list(_user_vars_cases()))
+def test_user_vars_without_auxiliaries(solver, case):
+    """`user_vars` holds the variables of the constraints given, not the auxiliary variables of the solver interface."""
+    if solver == "pumpkin" and case in ("half_reified_cumulative_negative_duration", "cumulative_variable_durations"):
+        pytest.skip("Pumpkin only accepts Cumulative with fixed durations")
+    cons = _user_vars_cases()[case]
+    user_vars = set(get_variables(cons))
+    try:
+        s = SolverLookup.get(solver, cp.Model(cons))
+        assert s.user_vars == user_vars
+        s.solve()
+    except (NotSupportedError, NotImplementedError) as e:  # e.g. RC2 needs an objective
+        pytest.skip(f"{solver}: {e}")
+    assert s.user_vars == user_vars
+
+
+def test_internal_constraints_are_auxiliary():
+    """
+    Solver interfaces post the constraints they create themselves with `self.add(..., auxiliary=True)`,
+    so that their variables do not become user variables. Checked statically, as not every solver runs in CI.
+    """
+    user_level_adds = {  # `self.add()` calls that only post expressions over variables that already are user variables
+        "SolverInterface.__init__",  # the constraints of the model given to the constructor
+        "SolverInterface.__add__",
+        "SolverInterface.solveAll",  # nogood over user_vars
+        "CPM_exact.solveAll",  # fixes the user's objective to its optimal value
+        "CPM_minizinc._solveAll",  # nogood over user_vars
+    }
+    offending = []
+    for cls in [SolverInterface] + [cls for _, cls in SolverLookup.base_solvers()]:
+        cls_def = ast.parse(inspect.getsource(cls)).body[0]
+        assert isinstance(cls_def, ast.ClassDef)
+        for method in (fn for fn in cls_def.body if isinstance(fn, ast.FunctionDef)):
+            name = f"{cls.__name__}.{method.name}"
+            for node in ast.walk(method):
+                if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "add"
+                        and isinstance(node.func.value, ast.Name) and node.func.value.id == "self"
+                        and not any(kw.arg == "auxiliary" for kw in node.keywords) and name not in user_level_adds):
+                    offending.append(name)
+    assert len(offending) == 0, f"post constraints the solver interface creates itself with `auxiliary=True`: {offending}"
 
 
 @pytest.mark.usefixtures("solver")
@@ -241,6 +308,36 @@ def test_objective_value_with_auxiliary_vars(solver):
 
     assert has_sol
     assert s.objective_value() == sum(v.value() ** 2 for v in d) == 4
+
+
+@pytest.mark.usefixtures("solver")
+@skip_on_missing_pblib(skip_on_exception_only=True)
+def test_user_vars_objective(solver):
+    """The constraints a solver interface posts for the objective do not make their auxiliary variables user variables."""
+    x = cp.intvar(0, 3, shape=3, name="x")
+    m = cp.Model(cp.sum(x) >= 2, minimize=cp.max(x) + cp.abs(x[0] - x[1]))
+    try:
+        s = SolverLookup.get(solver, m)
+        assert s.user_vars == set(x)
+        assert s.solve()
+    except (NotSupportedError, NotImplementedError) as e:
+        pytest.skip(f"{solver}: {e}")
+    assert s.user_vars == set(x)
+    assert s.objective_value() == 1
+
+
+@pytest.mark.usefixtures("solver")
+@skip_on_missing_pblib(skip_on_exception_only=True)
+def test_solve_empty_model(solver):
+    """A solver that adds a dummy variable to solve an empty model adds it once, and not as a user variable."""
+    s = SolverLookup.get(solver)
+    try:
+        assert s.solve()
+    except NotSupportedError as e:
+        pytest.skip(f"{solver}: {e}")
+    s.solve()
+    assert s.user_vars == set()
+    assert len(s._varmap) <= 1
 
 # solver_var() tests
 @pytest.mark.usefixtures("solver")
