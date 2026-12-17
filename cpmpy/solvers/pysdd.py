@@ -153,8 +153,8 @@ class CPM_pysdd(SolverInterface):
         self.solver_vars(list(self.user_vars))
 
         # edge case, empty model, ensure the solver has something to solve
-        if not len(self.user_vars):
-            self.add(boolvar() == True)
+        if not len(self._varmap):  # no variables at all, not even auxiliary ones
+            self.add(boolvar() == True, auxiliary=True)
 
         has_sol = True
         if self.pysdd_root is not None:
@@ -207,8 +207,8 @@ class CPM_pysdd(SolverInterface):
         self.solver_vars(list(self.user_vars))
 
         # edge case, empty model, ensure the solver has something to solve
-        if not len(self.user_vars):
-            self.add(boolvar() == True)
+        if not len(self._varmap):  # no variables at all, not even auxiliary ones
+            self.add(boolvar() == True, auxiliary=True)
 
         if time_limit is not None:
             raise NotImplementedError("PySDD.solveAll(), time_limit not (yet?) supported")
@@ -315,7 +315,7 @@ class CPM_pysdd(SolverInterface):
         cpm_cons = simplify_boolean(cpm_cons)  # for cleaning (BE >= 0) and such
         return cpm_cons
 
-    def add(self, cpm_expr: NestedBoolExprLike) -> "CPM_pysdd":
+    def add(self, cpm_expr: NestedBoolExprLike, auxiliary: bool = False) -> "CPM_pysdd":
         """
             Eagerly add a constraint to the underlying solver.
 
@@ -330,6 +330,7 @@ class CPM_pysdd(SolverInterface):
 
             Arguments:
                 cpm_expr (NestedBoolExprLike): CPMpy expression, or list thereof
+                auxiliary (bool): if True, the variables of `cpm_expr` are not registered as user variables. Solver interfaces use it for the constraints they create themselves.
 
             Returns:
                 self
@@ -338,7 +339,8 @@ class CPM_pysdd(SolverInterface):
         newvars = get_variables(cpm_expr)
 
         # add new user vars to the set
-        self.user_vars |= set(newvars)
+        if not auxiliary:
+            self.user_vars |= set(newvars)
 
         # transform and post the constraints
         # XXX the order in the for loop will matter on runtime efficiency...

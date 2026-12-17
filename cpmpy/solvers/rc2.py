@@ -155,7 +155,7 @@ class CPM_rc2(CPM_pysat):
         from pysat.examples import rc2
 
         # ensure all vars are known to solver
-        self.user_vars = self._int2bool_user_vars()
+        self._bool_user_vars = self._int2bool_user_vars()
 
         if not self.has_objective():
             raise NotSupportedError("CPM_rc2: RC2 does not support solving decision problems. Add an objective to your problem.")
@@ -218,7 +218,7 @@ class CPM_rc2(CPM_pysat):
             supported=self.supported_global_constraints,
             supported_reified=self.supported_reified_global_constraints,
         )
-        self.add(extra_cons)
+        self.add(extra_cons, auxiliary=True)
         return weights, xs, const
 
 

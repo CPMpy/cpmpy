@@ -349,7 +349,7 @@ class CPM_z3(SolverInterface):
                                                    supported_reified=self.supported_reified_global_constraints,
                                                    csemap=self._csemap)
 
-            self.add(safe_cons + decomp_cons)
+            self.add(safe_cons + decomp_cons, auxiliary=True)
             z3_obj = self._z3_expr(obj)
 
         if isinstance(z3_obj, z3.BoolRef):
@@ -387,7 +387,7 @@ class CPM_z3(SolverInterface):
                                      csemap=self._csemap)
         return cpm_cons
 
-    def add(self, cpm_expr: NestedBoolExprLike) -> "CPM_z3":
+    def add(self, cpm_expr: NestedBoolExprLike, auxiliary: bool = False) -> "CPM_z3":
         """
             Z3 supports nested expressions so translate expression tree and post to solver API directly
 
@@ -402,13 +402,15 @@ class CPM_z3(SolverInterface):
 
             Arguments:
                 cpm_expr (NestedBoolExprLike): CPMpy expression, or list thereof
+                auxiliary (bool): if True, the variables of `cpm_expr` are not registered as user variables. Solver interfaces use it for the constraints they create themselves.
 
             Returns:
                 self
         """
         # all variables are user variables, handled in `solver_var()`
         # unless their constraint gets simplified away, so lets collect them anyway
-        get_variables(cpm_expr, collect=self.user_vars)
+        if not auxiliary:
+            get_variables(cpm_expr, collect=self.user_vars)
 
         # transform and post the constraints
         for cpm_con in self.transform(cpm_expr):

@@ -419,7 +419,7 @@ class CPM_hermax(SolverInterface):
         )
         obj, flat_cons = flatten_objective(obj, csemap=self._csemap)
 
-        self.add(safe_cons + decomp_cons + flat_cons)
+        self.add(safe_cons + decomp_cons + flat_cons, auxiliary=True)
         self.objective_ = expr  # the original expression: `obj` contains auxiliary variables that get no value
 
         hm_obj = self._make_numexpr(obj)
@@ -463,21 +463,23 @@ class CPM_hermax(SolverInterface):
         )
         return cpm_cons
 
-    def add(self, cpm_expr: NestedBoolExprLike) -> "CPM_hermax":
+    def add(self, cpm_expr: NestedBoolExprLike, auxiliary: bool = False) -> "CPM_hermax":
         """
             Eagerly add a constraint to the underlying solver.
 
             Arguments:
                 cpm_expr (NestedBoolExprLike): CPMpy expression, or list thereof
+                auxiliary (bool): if True, the variables of `cpm_expr` are not registered as user variables. Solver interfaces use it for the constraints they create themselves.
 
             Returns:
                 self
         """
-        get_variables(cpm_expr, collect=self.user_vars)
+        if not auxiliary:
+            get_variables(cpm_expr, collect=self.user_vars)
 
         for cpm_con in self.transform(cpm_expr):
             if isinstance(cpm_con, Operator) and cpm_con.name == "and":
-                self.add(cpm_con.args)
+                self.add(cpm_con.args, auxiliary=True)
                 continue
 
             hm_con = self._hermax_expr(cpm_con)

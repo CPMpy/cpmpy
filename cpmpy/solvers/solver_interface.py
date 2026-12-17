@@ -220,7 +220,7 @@ class SolverInterface(object):
         """
         return toplevel_list(cpm_expr)  # replace by the transformations your solver needs
 
-    def add(self, cpm_expr: NestedBoolExprLike) -> "SolverInterface":
+    def add(self, cpm_expr: NestedBoolExprLike, auxiliary: bool = False) -> "SolverInterface":
         """
             Eagerly add a constraint to the underlying solver.
 
@@ -235,12 +235,14 @@ class SolverInterface(object):
 
             Arguments:
                 cpm_expr (NestedBoolExprLike): CPMpy expression, or list thereof
+                auxiliary (bool): if True, the variables of `cpm_expr` are not registered as user variables. Solver interfaces use it for the constraints they create themselves.
 
             Returns:
                 self
         """
         # add new user vars to the set
-        get_variables(cpm_expr, collect=self.user_vars)
+        if not auxiliary:
+            get_variables(cpm_expr, collect=self.user_vars)
 
         # transform and post the constraints
         for con in self.transform(cpm_expr):

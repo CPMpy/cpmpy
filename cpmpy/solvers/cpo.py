@@ -196,8 +196,8 @@ class CPM_cpo(SolverInterface):
         self.solver_vars(list(self.user_vars))
 
         # edge case, empty model, ensure the solver has something to solve
-        if not len(self.user_vars):
-            self.add(intvar(1, 1) == 1)
+        if not len(self._varmap):  # no variables at all, not even auxiliary ones
+            self.add(intvar(1, 1) == 1, auxiliary=True)
 
         # call the solver, with parameters
         if 'LogVerbosity' not in kwargs:
@@ -301,8 +301,8 @@ class CPM_cpo(SolverInterface):
         self.solver_vars(list(self.user_vars))
 
         # edge case, empty model, ensure the solver has something to solve
-        if not len(self.user_vars):
-            self.add(intvar(1, 1) == 1)
+        if not len(self._varmap):  # no variables at all, not even auxiliary ones
+            self.add(intvar(1, 1) == 1, auxiliary=True)
 
         docp = self.get_docp()
         solution_count = 0
@@ -333,7 +333,10 @@ class CPM_cpo(SolverInterface):
                     cpm_value = int(cpm_value)
                 solvars.append(sol_var)
                 vals.append(cpm_value)
-            self.cpo_model.add(docp.modeler.forbidden_assignments(solvars, [vals]))
+            if len(solvars) == 0:  # no user variables (e.g. empty model): the empty assignment was the only solution
+                self.cpo_model.add(docp.modeler.false())
+            else:
+                self.cpo_model.add(docp.modeler.forbidden_assignments(solvars, [vals]))
 
             if time_limit is not None: # update remaining time
                 time_limit -= self.status().solve_time
@@ -408,7 +411,7 @@ class CPM_cpo(SolverInterface):
                                                supported=self.supported_global_constraints,
                                                supported_reified=self.supported_reified_global_constraints,
                                                csemap=self._csemap)
-        self.add(decomp_cons)
+        self.add(decomp_cons, auxiliary=True)
 
         dom = self.get_docp().modeler
         if self.has_objective():
@@ -450,7 +453,7 @@ class CPM_cpo(SolverInterface):
         # no flattening required
         return cpm_cons
 
-    def add(self, cpm_expr: NestedBoolExprLike) -> "CPM_cpo":
+    def add(self, cpm_expr: NestedBoolExprLike, auxiliary: bool = False) -> "CPM_cpo":
         """
             Eagerly add a constraint to the underlying solver.
 
@@ -465,13 +468,15 @@ class CPM_cpo(SolverInterface):
 
             Arguments:
                 cpm_expr (NestedBoolExprLike): CPMpy expression, or list thereof
+                auxiliary (bool): if True, the variables of `cpm_expr` are not registered as user variables. Solver interfaces use it for the constraints they create themselves.
 
             Returns:
                 self
         """
 
         # add new user vars to the set
-        get_variables(cpm_expr, collect=self.user_vars)
+        if not auxiliary:
+            get_variables(cpm_expr, collect=self.user_vars)
 
         for cpm_con in self.transform(cpm_expr):
             # translate each expression tree, then post straight away
