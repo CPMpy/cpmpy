@@ -301,8 +301,10 @@ class SolverInterface(object):
         self.cpm_status = SolverStatus(self.name)
 
         solution_count = 0
+        last_solution = []
         start = time.time()
         while ((time_limit is None) or (time_limit > 0)) and self.solve(time_limit=time_limit, **kwargs):
+            last_solution = [(v, v.value()) for v in self.user_vars]
             # display if needed
             self.print_display(display)
 
@@ -317,6 +319,10 @@ class SolverInterface(object):
             if time_limit is not None: # update remaining time
                 time_limit -= self.status().solve_time
         end = time.time()
+
+        # The final solve can clear variable values after UNSAT or a timeout.
+        for var, value in last_solution:
+            var._value = value
 
         # update solver status
         self.cpm_status.solve_time = end - start
