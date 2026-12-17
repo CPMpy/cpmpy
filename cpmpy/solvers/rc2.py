@@ -199,7 +199,8 @@ class CPM_rc2(CPM_pysat):
         """Process solution `sol` by using PySAT's `_process_solution()`, and setting the objective value."""
         has_sol = super()._process_solution(sol)
         if self.has_objective():
-            self.objective_value_ = self.objective_.value()
+            # no solution (UNSAT, timeout): variables are unassigned, so the objective has no value
+            self.objective_value_ = self.objective_.value() if has_sol else None
         return has_sol
         
     def transform_objective(self, expr):

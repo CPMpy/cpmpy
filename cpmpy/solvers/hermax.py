@@ -420,7 +420,7 @@ class CPM_hermax(SolverInterface):
         obj, flat_cons = flatten_objective(obj, csemap=self._csemap)
 
         self.add(safe_cons + decomp_cons + flat_cons)
-        self.objective_ = obj
+        self.objective_ = expr  # the original expression: `obj` contains auxiliary variables that get no value
 
         hm_obj = self._make_numexpr(obj)
         # Hermax only minimizes; obj.set() replaces any previous objective
