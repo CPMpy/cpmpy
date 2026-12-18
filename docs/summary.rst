@@ -157,3 +157,12 @@ Toy example
     else:
         print("No solution found.")
 
+Agent skill
+~~~~~~~~~~~
+
+Teach your coding agent CPMpy with the ``cpmpy-model`` skill (details in the :doc:`modelling guide <modeling>`):
+
+.. code-block:: console
+
+    $ npx skills add CPMpy/cpmpy                    # from GitHub using skills.sh
+    $ pip install 'cpmpy[skills]' && cpmpy skills   # or from your CPMpy install using library-skills 

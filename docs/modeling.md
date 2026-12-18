@@ -26,6 +26,31 @@ See [installation instructions](./installation_instructions.rst) for more detail
 CPMpy does not enforce hard version upper limits on its dependencies. For settings where robustness and reproducability are of great importance, have a look at the above detailed installation instructions.
 ```
 
+### Agent skill
+
+CPMpy ships an [Agent Skill](https://agentskills.io/specification) named [`cpmpy-model`](https://github.com/CPMpy/cpmpy/blob/master/skills/cpmpy-model/SKILL.md). The skill is also listed on [skills.sh](https://skills.sh/CPMpy/cpmpy).
+
+Install the skill into your current project from the git repository:
+
+```commandline
+npx skills add CPMpy/cpmpy
+```
+
+The CPMpy package also supports [library-skills](https://library-skills.io/) to install the skill from within Python:
+
+```commandline
+pip install cpmpy[skills]
+cpmpy skills
+```
+When upgrading CPMpy, too keep your skill up-to-date, run:
+```commandline
+# using skills.sh
+npx skills update CPMpy/cpmpy
+
+# using library-skills
+cpmpy skills update
+```
+
 ## Using the library
 
 We recommend that you import it as a package, to avoid overloading the Python built-ins and having side-effects in the rest of your code:
