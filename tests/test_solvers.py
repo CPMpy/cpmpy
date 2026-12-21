@@ -453,8 +453,8 @@ class TestSolvers:
     @pytest.mark.skipif(not CPM_pindakaas.supported(),
                         reason="pindakaas not installed")
     @pytest.mark.parametrize("seed", range(30))
-    def test_pindakaas_implied_integer_linear_multiple_conditions(self, seed):
-        """Implied integer linears with several (negated) conditions, negative coefficients and all comparators, against brute force"""
+    def test_pindakaas_implied_integer_linear_conjunction(self, seed):
+        """Integer linears implied by a conjunction of (negated) conditions, with negative coefficients and all comparators, against brute force"""
         rng = random.Random(seed)
         x, y = cp.intvar(-3, 3, name="x"), cp.intvar(-2, 4, name="y")
         a, c = cp.boolvar(shape=2, name=["a", "c"])
@@ -465,8 +465,8 @@ class TestSolvers:
         constraint = Comparison(op, cp.sum([w * t for w, t in zip(weights, terms)]), rhs)
 
         s = CPM_pindakaas()
+        s += cp.all(conditions).implies(constraint)
         s.user_vars.update([x, y, a, c])
-        s._post_constraint(constraint, conditions=conditions)  # (private) to post with several conditions at once
         found = []
         s.solveAll(display=lambda: found.append(tuple(argvals([x, y, a, c]))), call_from_model=True)
 

@@ -300,53 +300,33 @@ class CPM_pindakaas(SolverInterface):
 
     __add__ = add  # avoid redirect in superclass
 
-    def _add_clause(self, clause, conditions=[]):
-        """Add a clause implied by conditions; both arguments are lists of CPMpy literals."""
+    def _add_clause(self, clause, condition=None):
+        """Add a clause (list of CPMpy literals), implied by an optional CPMpy literal `condition`."""
         if not isinstance(clause, (tuple, list)):
             raise TypeError
 
-        self.pdk_solver.add_clause(self.solver_vars([~c for c in conditions] + list(clause)))
+        if condition is not None:
+            clause = [~condition] + list(clause)
+        self.pdk_solver.add_clause(self.solver_vars(list(clause)))
 
-    def _condition_literal(self, conditions):
-        """
-        Pindakaas literal implied by the conjunction of conditions, to use as the (single) condition of
-        ``implied_by``. No conditions give ``True`` (the constraint is not conditional), and a single condition
-        is returned as is; otherwise a fresh literal ``a`` with ``and(conditions) -> a`` is introduced (one
-        direction suffices, as ``a`` only occurs as a condition).
-
-        Arguments:
-            conditions (list[_BoolVarImpl]): list of CPMpy literals
-
-        Returns:
-            a Pindakaas literal, or ``True``
-        """
-        if len(conditions) == 0:
-            return True
-        if len(conditions) == 1:
-            return self.solver_var(conditions[0])
-        aux = self.pdk_solver.new_var()
-        self.pdk_solver.add_clause(self.solver_vars([~c for c in conditions]) + [aux])
-        return aux
-
-    def _post_constraint(self, cpm_expr, conditions=[]):
-        if not isinstance(conditions, list):
-            raise TypeError
-
-        """Add a single, *transformed* constraint, implied by conditions."""
+    def _post_constraint(self, cpm_expr, condition=None):
+        """Add a single, *transformed* constraint, implied by an optional CPMpy literal `condition`."""
         if isinstance(cpm_expr, BoolVal):
             # base case: Boolean value
             if cpm_expr.args[0] is False:
-                self._add_clause([], conditions=conditions)
+                self._add_clause([], condition=condition)
 
         elif isinstance(cpm_expr, _BoolVarImpl):  # (implied) literal
-            self._add_clause([cpm_expr], conditions=conditions)
+            self._add_clause([cpm_expr], condition=condition)
 
         elif cpm_expr.name == "or":  # (implied) clause
-            self._add_clause(cpm_expr.args, conditions=conditions)
+            self._add_clause(cpm_expr.args, condition=condition)
 
         elif cpm_expr.name == "->":  # implication
+            if condition is not None:  # `only_implies` does not nest implications
+                raise NotSupportedError(f"{self.name}: Unsupported nested implication {cpm_expr}")
             a0, a1 = cpm_expr.args
-            self._post_constraint(a1, conditions=conditions + [a0])
+            self._post_constraint(a1, condition=a0)
 
         elif isinstance(cpm_expr, Comparison):  # linear over Boolean and integer variables
             assert cpm_expr.name in {"<=", ">=", "=="}, (
@@ -369,7 +349,8 @@ class CPM_pindakaas(SolverInterface):
             # Create `pindakaas` linear expression object over (Boolean and integer) variables
             lhs = _linear_expression(coefficients, self.solver_vars(terms))
             constraint = eval_comparison(cpm_expr.name, lhs, rhs)
-            self.pdk_solver.add_encoding(constraint.implied_by(self._condition_literal(conditions)))
+            pdk_condition = True if condition is None else self.solver_var(condition)
+            self.pdk_solver.add_encoding(constraint.implied_by(pdk_condition))
         else:
             raise NotSupportedError(f"{self.name}: Unsupported constraint {cpm_expr}")
 
