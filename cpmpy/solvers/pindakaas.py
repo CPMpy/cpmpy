@@ -324,15 +324,18 @@ class CPM_pindakaas(SolverInterface):
     def _condition_literal(self, conditions):
         """
         Pindakaas literal implied by the conjunction of conditions, to use as the (single) condition of
-        ``implied_by``. A single condition is returned as is; otherwise a fresh literal ``a`` with
-        ``and(conditions) -> a`` is introduced (one direction suffices, as ``a`` only occurs as a condition).
+        ``implied_by``. No conditions give ``True`` (the constraint is not conditional), and a single condition
+        is returned as is; otherwise a fresh literal ``a`` with ``and(conditions) -> a`` is introduced (one
+        direction suffices, as ``a`` only occurs as a condition).
 
         Arguments:
-            conditions (list[_BoolVarImpl]): non-empty list of CPMpy literals
+            conditions (list[_BoolVarImpl]): list of CPMpy literals
 
         Returns:
-            a Pindakaas literal
+            a Pindakaas literal, or ``True``
         """
+        if len(conditions) == 0:
+            return True
         if len(conditions) == 1:
             return self.solver_var(conditions[0])
         aux = self.pdk_solver.new_var()
@@ -377,17 +380,10 @@ class CPM_pindakaas(SolverInterface):
             else:
                 raise ValueError(f"Trying to encode non linear constraint: {cpm_expr}")
 
-            if len(terms) == 0:  # constant constraint (empty sum)
-                if not eval_comparison(cpm_expr.name, 0, rhs):
-                    self._add_clause([], conditions=conditions)
-                return
-
             # Create `pindakaas` linear expression object over (Boolean and integer) variables
             lhs = _linear_expression(coefficients, self.solver_vars(terms))
             constraint = eval_comparison(cpm_expr.name, lhs, rhs)
-            if len(conditions) > 0:
-                constraint = constraint.implied_by(self._condition_literal(conditions))
-            self.pdk_solver.add_encoding(constraint)
+            self.pdk_solver.add_encoding(constraint.implied_by(self._condition_literal(conditions)))
         else:
             raise NotSupportedError(f"{self.name}: Unsupported constraint {cpm_expr}")
 
