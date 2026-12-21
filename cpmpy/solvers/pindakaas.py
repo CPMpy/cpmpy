@@ -57,24 +57,14 @@ from .solver_interface import ExitStatus, SolverInterface
 
 def _linear_expression(coefficients: Iterable[int], terms: Iterable[Any]) -> Any:
     """
-    Build the Pindakaas linear expression `sum(c * t)` over Pindakaas literals and integer variables.
+    Convert the linear expression `sum(c * t)` over Pindakaas literals and integer variables to a Pindakaas `LinExp`.
 
-    The terms are added pairwise (as a balanced tree), since Python's built-in `sum` is quadratic in the number of terms.
-
-    Arguments:
-        coefficients (Iterable[int]): the coefficients
-        terms (Iterable[Any]): the Pindakaas literals or integer variables (same length as `coefficients`)
-
-    Returns:
-        Any: the Pindakaas linear expression (the input must be non-empty)
+    Built with `+=`, which is currently faster than `sum` (quadratic), but should be fixed in https://github.com/pindakaashq/pindakaas/pull/279.
     """
-    exprs = [c * t for c, t in zip(coefficients, terms)]
-    while len(exprs) > 1:
-        paired = [exprs[i] + exprs[i + 1] for i in range(0, len(exprs) - 1, 2)]
-        if len(exprs) % 2 == 1:
-            paired.append(exprs[-1])
-        exprs = paired
-    return exprs[0]
+    expr: Any = 0
+    for c, t in zip(coefficients, terms):
+        expr += c * t
+    return expr
 
 
 class CPM_pindakaas(SolverInterface):
