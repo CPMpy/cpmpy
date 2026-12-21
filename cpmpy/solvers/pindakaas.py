@@ -377,12 +377,7 @@ class CPM_pindakaas(SolverInterface):
             else:
                 raise ValueError(f"Trying to encode non linear constraint: {cpm_expr}")
 
-            # drop terms with coefficient 0 (not accepted by Pindakaas)
-            nonzero = [(c, t) for c, t in zip(coefficients, terms) if c != 0]
-            coefficients = [c for c, _ in nonzero]
-            terms = [t for _, t in nonzero]
-
-            if len(terms) == 0:  # constant constraint
+            if len(terms) == 0:  # constant constraint (empty sum)
                 if not eval_comparison(cpm_expr.name, 0, rhs):
                     self._add_clause([], conditions=conditions)
                 return
