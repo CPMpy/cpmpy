@@ -55,14 +55,6 @@ from ..transformations.safening import no_partial_functions
 from .solver_interface import ExitStatus, SolverInterface
 
 
-def _linear_expression(coefficients: Iterable[int], terms: Iterable[Any]) -> Any:
-    """Convert the linear expression `sum(c * t)` over Pindakaas literals and integer variables to a Pindakaas `LinExp`, using `+=`, which is currently faster than using `sum` (quadratic) (fix in https://github.com/pindakaashq/pindakaas/pull/279.)."""
-    expr: Any = 0
-    for c, t in zip(coefficients, terms):
-        expr += c * t
-    return expr
-
-
 class CPM_pindakaas(SolverInterface):
     """
     Interface to Pindakaas' Python API.
@@ -179,18 +171,14 @@ class CPM_pindakaas(SolverInterface):
             if has_sol:
                 # fill in variable values
                 for cpm_var in self.user_vars:
-                    if not cpm_var.is_bool():  # integer variable
-                        cpm_var._value = self._varmap[cpm_var.name].value(result)
-                        continue
                     # essentially `.solver_var`, but failing if new vars are added
                     if isinstance(cpm_var, NegBoolView):
-                        lit = ~self._varmap[cpm_var._bv.name]
-                    else:
-                        lit = self._varmap[cpm_var.name]
-                    value = result.value(lit)
-                    assert value is not None, (
-                        f"All user variables should have been assigned, but {cpm_var} (literal {lit}) was not."
-                    )
+                        value = result.value(~self._varmap[cpm_var._bv.name])
+                    elif isinstance(cpm_var, _BoolVarImpl):
+                        value = result.value(self._varmap[cpm_var.name])
+                    else:  # integer variable
+                        value = self._varmap[cpm_var.name].value(result)
+                    assert value is not None, f"All user variables should have been assigned, but {cpm_var} was not."
                     cpm_var._value = value
                 self.core = None
 
@@ -347,8 +335,11 @@ class CPM_pindakaas(SolverInterface):
                 raise ValueError(f"Trying to encode non linear constraint: {cpm_expr}")
 
             # Create `pindakaas` linear expression object over (Boolean and integer) variables
-            lhs = _linear_expression(coefficients, self.solver_vars(terms))
-            constraint = eval_comparison(cpm_expr.name, lhs, rhs)
+            # WORKAROUND: built with `+=`, since `sum` is quadratic in Pindakaas (fix in https://github.com/pindakaashq/pindakaas/pull/279)
+            pdk_lhs = 0
+            for c, t in zip(coefficients, self.solver_vars(terms)):
+                pdk_lhs += c * t
+            constraint = eval_comparison(cpm_expr.name, pdk_lhs, rhs)
             pdk_condition = True if condition is None else self.solver_var(condition)
             self.pdk_solver.add_encoding(constraint.implied_by(pdk_condition))
         else:
