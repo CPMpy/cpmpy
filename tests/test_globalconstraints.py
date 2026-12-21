@@ -2696,8 +2696,8 @@ class TestStrReprConstantArgs:
         table = container([container([0, 1, 2]), container([1, 2, 0])])
 
         cases = [
-            (cp.Table(container(list(x)), table), "table([x[0], x[1], x[2]],[[0, 1, 2], [1, 2, 0]])"),
-            (cp.NegativeTable(container(list(x)), table), "negative_table([x[0], x[1], x[2]],[[0, 1, 2], [1, 2, 0]])"),
+            (cp.Table(container(list(x)), table), "table([x[0], x[1], x[2]], [[0, 1, 2], [1, 2, 0]])"),
+            (cp.NegativeTable(container(list(x)), table), "negative_table([x[0], x[1], x[2]], [[0, 1, 2], [1, 2, 0]])"),
         ]
         for expr, expected in cases:
             assert str(expr) == expected
@@ -2708,8 +2708,8 @@ class TestStrReprConstantArgs:
         x = cp.intvar(0, 1, shape=3, name="x")
         transitions = container([container(("A", 0, "A")), container(("A", 1, "B")), container(("B", 0, "C")), container(("C", 0, "C"))])
         expr = cp.Regular(container(list(x)), transitions, "A", container(["C"]))
-        assert repr(expr) == "regular([x[0], x[1], x[2]],[('A', 0, 'A'), ('A', 1, 'B'), ('B', 0, 'C'), ('C', 0, 'C')],'A',['C'])"
-        assert str(expr) == "regular([x[0], x[1], x[2]],[('A', 0, 'A'), ('A', 1, 'B'), ('B', 0, 'C'), ('C', 0, 'C')],A,['C'])"
+        assert repr(expr) == "regular([x[0], x[1], x[2]], [('A', 0, 'A'), ('A', 1, 'B'), ('B', 0, 'C'), ('C', 0, 'C')], 'A', ['C'])"
+        assert str(expr) == "regular([x[0], x[1], x[2]], [('A', 0, 'A'), ('A', 1, 'B'), ('B', 0, 'C'), ('C', 0, 'C')], A, ['C'])"
 
     @pytest.mark.parametrize("container", [list, tuple], ids=["list", "tuple"])
     def test_mdd_container_does_not_change_str_repr(self, container):

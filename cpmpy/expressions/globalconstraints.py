@@ -799,7 +799,7 @@ class Table(GlobalConstraint):
         # we know the table is a 2D numpy array of ints (see constructor), tolist() converts to Python ints in C
         table_str = repr(self.args[1].tolist()) if canonical else str(self.args[1].tolist())
         array_str = format_arg(self.args[0], canonical)
-        return "{}({},{})".format(self.name, array_str, table_str)
+        return "{}({}, {})".format(self.name, array_str, table_str)
 
     @property
     def args(self) -> tuple[ListLike[Expression], np.ndarray]:
@@ -1040,7 +1040,7 @@ class NegativeTable(GlobalConstraint):
         # we know the table is a 2D numpy array of ints (see constructor), tolist() converts to Python ints in C
         table_str = repr(self.args[1].tolist()) if canonical else str(self.args[1].tolist())
         array_str = format_arg(self.args[0], canonical)
-        return "{}({},{})".format(self.name, array_str, table_str)
+        return "{}({}, {})".format(self.name, array_str, table_str)
 
     @property
     def args(self) -> tuple[ListLike[Expression], np.ndarray]:
@@ -1138,7 +1138,7 @@ class Regular(GlobalConstraint):
         array, transitions, start, accepting = self.args
         transitions_str = repr(transitions) if canonical else str(transitions)
         accepting_str = repr(accepting) if canonical else str(accepting)
-        return "{}({},{},{},{})".format(self.name, format_arg(array, canonical), transitions_str, format_arg(start, canonical), accepting_str)
+        return "{}({}, {}, {}, {})".format(self.name, format_arg(array, canonical), transitions_str, format_arg(start, canonical), accepting_str)
 
     def decompose_positive(self) -> tuple[list[Expression], list[Expression]]:
         return self.decompose(complete=False)
