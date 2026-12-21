@@ -1,6 +1,17 @@
 [build-system]
 requires = [
-    "setuptools>=42",
+    "setuptools>=70.1",  # setup.py imports setuptools.command.bdist_wheel
     "wheel"
 ]
 build-backend = "setuptools.build_meta"
+
+# library-skills only lists skills of packages the project depends on. This
+# self-reference lets `cpmpy skills` inside this checkout find the cpmpy skills
+# of the editable install.
+[dependency-groups]
+skills = ["cpmpy"]
+
+# Without a [project] table, uv would resolve the self-reference above to the
+# PyPI release; point it at this checkout instead.
+[tool.uv.sources]
+cpmpy = { path = ".", editable = true }
