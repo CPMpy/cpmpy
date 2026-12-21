@@ -56,11 +56,7 @@ from .solver_interface import ExitStatus, SolverInterface
 
 
 def _linear_expression(coefficients: Iterable[int], terms: Iterable[Any]) -> Any:
-    """
-    Convert the linear expression `sum(c * t)` over Pindakaas literals and integer variables to a Pindakaas `LinExp`.
-
-    Built with `+=`, which is currently faster than `sum` (quadratic), but should be fixed in https://github.com/pindakaashq/pindakaas/pull/279.
-    """
+    """Convert the linear expression `sum(c * t)` over Pindakaas literals and integer variables to a Pindakaas `LinExp`, using `+=`, which is currently faster than using `sum` (quadratic) (fix in https://github.com/pindakaashq/pindakaas/pull/279.)."""
     expr: Any = 0
     for c, t in zip(coefficients, terms):
         expr += c * t
