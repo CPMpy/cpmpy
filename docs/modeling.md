@@ -410,7 +410,29 @@ m = cp.Model(
 )
 ```
 
-This does not work on NumPy arrays though, as they don't know CPMpy. So you have to **wrap the array** using `cp.cpm_array()`
+Decision variable indices can also be combined with constant indices, slices (`:`), the ellipsis (`...`) and new axes (`None`), following NumPy conventions. Every position selected by the constants and slices becomes one `Element` (or `NDElement`) expression, so the result has the same shape as in NumPy:
+
+```python
+import cpmpy as cp
+
+x = cp.intvar(0, 9, shape=(3, 4, 2))
+a = cp.intvar(0, 2)
+b = cp.intvar(0, 3)
+
+x[a, b, 0]   # single NDElement
+x[a, :, 1]   # array of shape (4,): [x[a,0,1], x[a,1,1], x[a,2,1], x[a,3,1]]
+x[a]         # same as x[a, :, :], shape (4, 2)
+x[..., b]    # same as x[:, :, b], shape (3, 4)
+x[None, a]   # new axis in front, shape (1, 4, 2)
+```
+
+```{Note}
+When indexing with several decision variables, it is recommended to separate them with commas: write `x[a, b]` instead of `x[a][b]`. The former is a single `NDElement`, while the latter creates an `Element` over an array of `Element`s, which leads to a larger decomposition.
+```
+
+Boolean constants cannot be combined with decision variable indices, because NumPy treats them as masks rather than as 0/1.
+
+Indexing with a decision variable does not work on regular NumPy arrays, as they don't know CPMpy. So you have to **wrap the array** using `cp.cpm_array()`
 
 ```python
 import numpy as np
