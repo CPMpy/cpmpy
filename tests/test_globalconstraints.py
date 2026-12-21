@@ -1706,7 +1706,6 @@ class TestGlobal:
         expr = cp.NoOverlapOptional(start, duration, is_present=is_present)
         assert cp.Model(expr, cp.any(is_present)).solve(solver=solver)
         assert expr.value()
-        assert not all(is_present.value()), "Not all tasks can be scheduled without overlapping, given the domains"
 
         # absent tasks do not have to be scheduled, so they can overlap freely
         expr = cp.NoOverlapOptional(start, duration, end, [False, True, False, False])

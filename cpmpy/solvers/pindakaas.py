@@ -42,12 +42,11 @@ from datetime import timedelta
 from typing import Iterable, Optional, List, Any
 
 from ..exceptions import NotSupportedError
-from ..expressions.core import Expression, BoolVal, Comparison, NestedBoolExprLike, Operator
+from ..expressions.core import Expression, BoolVal, Comparison, NestedBoolExprLike
 from ..expressions.utils import eval_comparison, is_int
 from ..expressions.variables import NegBoolView, _BoolVarImpl, _NumVarImpl
 from ..transformations.flatten_model import flatten_constraint
 from ..transformations.get_variables import get_variables
-from ..transformations.int2bool import _encode_linear
 from ..transformations.linearize import linearize_constraint, decompose_linear
 from ..transformations.normalize import simplify_boolean, toplevel_list
 from ..transformations.negation import push_down_negation
@@ -135,8 +134,6 @@ class CPM_pindakaas(SolverInterface):
         import pindakaas as pdk
 
         assert subsolver is None, "Pindakaas does not support any subsolvers for the moment"
-        # TEMPORARY (Pindakaas workaround, see `_post_integer_linear_via_booleans`): Boolean encodings of integer variables
-        self._ivarmap = dict()
         self.pdk_solver = pdk.solver.CaDiCaL()
         self.unsatisfiable = False  # `pindakaas` might determine unsat before solving
         self.core = None  # latest UNSAT core
@@ -324,44 +321,23 @@ class CPM_pindakaas(SolverInterface):
 
         self.pdk_solver.add_clause(self.solver_vars([~c for c in conditions] + list(clause)))
 
-    # ---------------------------------------------------------------------------------------------------------------
-    # TEMPORARY workaround for a bug in Pindakaas 0.6.1: `add_encoding(..., conditions=...)` gives wrong results for
-    # some implied linear constraints over integer variables (e.g. `b -> (y == 0)`, `~b -> (y - 3z <= -1)`,
-    # `~b -> (y - z >= 0)` with `~b` fixed is wrongly found unsatisfiable).
-    # Implied linear constraints over integer variables are instead posted through a Boolean encoding of their integer
-    # variables by CPMpy (as in the `int2bool` transformation); `conditions` works for Booleans.
-    # To remove it once the bug is fixed in Pindakaas: delete this block and `_ivarmap`, and delete the `# TEMPORARY`
-    # branch in `_post_constraint` so that these constraints are posted with `conditions` like the Boolean ones.
-    # ---------------------------------------------------------------------------------------------------------------
-
-    def _post_integer_linear_via_booleans(self, cpm_expr: Comparison, coefficients: list, terms: list, conditions: list) -> None:
+    def _condition_literal(self, conditions):
         """
-        Add a linear constraint over integer variables, implied by conditions. TEMPORARY (see above).
-
-        The integer variables are encoded to Booleans by CPMpy (the encoding is chosen as in `int2bool`). A variable that is encoded
-        for the first time here is tied to its Pindakaas integer variable with a (not implied) linear constraint.
-        The encoded constraint is then posted with `conditions`.
+        Pindakaas literal implied by the conjunction of conditions, to use as the (single) condition of
+        ``implied_by``. A single condition is returned as is; otherwise a fresh literal ``a`` with
+        ``and(conditions) -> a`` is introduced (one direction suffices, as ``a`` only occurs as a condition).
 
         Arguments:
-            cpm_expr (Comparison): the CPMpy linear constraint
-            coefficients (list[int]): the coefficients of the linear expression
-            terms (list): the CPMpy Boolean and integer variables of the linear expression
-            conditions (list[_BoolVarImpl]): CPMpy literals that imply the constraint
-        """
-        self.solver_vars(terms)  # make sure the Pindakaas integer variables exist
-        new_vars = [x for x in terms if not x.is_bool() and x.name not in self._ivarmap]  # only these need to be tied to their encoding
-        encoded, domain_constraints = _encode_linear(self._ivarmap, terms, cpm_expr.name, cpm_expr.args[1], "auto", weights=coefficients)
-        for x in new_vars:
-            if x.name in self._ivarmap:  # (not encoded if the constraint is trivially true or false)
-                enc_terms, k = self._ivarmap[x.name].encode_term()  # x == sum(w * b) + k
-                channeling = Operator("wsum", ([1] + [-w for w, _ in enc_terms], [x] + [b for _, b in enc_terms])) == k
-                self._post_constraint(channeling)
-        for cpm_con in domain_constraints:
-            self._post_constraint(cpm_con)
-        for cpm_con in encoded:
-            self._post_constraint(cpm_con, conditions=conditions)
+            conditions (list[_BoolVarImpl]): non-empty list of CPMpy literals
 
-    # ------------------------------------------------ END of TEMPORARY workaround ------------------------------------------------
+        Returns:
+            a Pindakaas literal
+        """
+        if len(conditions) == 1:
+            return self.solver_var(conditions[0])
+        aux = self.pdk_solver.new_var()
+        self.pdk_solver.add_clause(self.solver_vars([~c for c in conditions]) + [aux])
+        return aux
 
     def _post_constraint(self, cpm_expr, conditions=[]):
         if not isinstance(conditions, list):
@@ -411,13 +387,12 @@ class CPM_pindakaas(SolverInterface):
                     self._add_clause([], conditions=conditions)
                 return
 
-            if len(conditions) > 0 and not all(t.is_bool() for t in terms):  # TEMPORARY: Pindakaas bug workaround, see below
-                self._post_integer_linear_via_booleans(cpm_expr, coefficients, terms, conditions)
-                return
-
             # Create `pindakaas` linear expression object over (Boolean and integer) variables
             lhs = _linear_expression(coefficients, self.solver_vars(terms))
-            self.pdk_solver.add_encoding(eval_comparison(cpm_expr.name, lhs, rhs), conditions=self.solver_vars(conditions))
+            constraint = eval_comparison(cpm_expr.name, lhs, rhs)
+            if len(conditions) > 0:
+                constraint = constraint.implied_by(self._condition_literal(conditions))
+            self.pdk_solver.add_encoding(constraint)
         else:
             raise NotSupportedError(f"{self.name}: Unsupported constraint {cpm_expr}")
 

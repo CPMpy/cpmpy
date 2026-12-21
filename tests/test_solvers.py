@@ -442,7 +442,7 @@ class TestSolvers:
     @pytest.mark.skipif(not CPM_pindakaas.supported(),
                         reason="pindakaas not installed")
     def test_pindakaas_implied_integer_linear(self):
-        """Implied linear constraints over integer variables (regression test for the TEMPORARY workaround of a Pindakaas 0.6.1 bug)"""
+        """Implied linear constraints over integer variables (regression test for a Pindakaas 0.6.1 bug, fixed in 0.7.0)"""
         y = cp.intvar(0, 2, name="y")
         z, b = cp.boolvar(shape=2, name=["z", "b"])
         cons = [b.implies(y == 0), (~b).implies(y - 3 * z <= -1), (~b).implies(y - z >= 0), ~b]
