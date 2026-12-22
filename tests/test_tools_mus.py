@@ -163,6 +163,15 @@ class TestMUS:
         self._test_mus(soft, hard=[], solver=solver, variant=variant,
                        verify_func=lambda ms: set(ms) == {soft[1], soft[2]})
 
+    @pytest.mark.parametrize("variant", ALL)
+    def test_hard_not_mutated(self, solver, variant):
+        x = cp.intvar(0, 3, shape=2, name="x")
+        soft = [(x[0] > x[1]) & (x[0] + x[1] <= 5), x[1] > x[0]]  # first soft maps to several constraints
+        hard = []
+        self._test_mus(soft, hard=hard, solver=solver, variant=variant,
+                       verify_func=lambda ms: len(ms) == 2)
+        assert len(hard) == 0
+
     # quickxplain-specific
     @pytest.mark.parametrize("variant", ["quickxplain", "quickxplain_naive"])
     def test_prefered(self, solver, variant):
