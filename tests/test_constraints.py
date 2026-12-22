@@ -22,10 +22,10 @@ ALL_SOLS = False # test whether all solutions returned by the solver satisfy the
 NUM_GLOBAL = {
     "AllEqual", "AllDifferent", "AllDifferentExcept0",
     "AllDifferentExceptN", "AllEqualExceptN",
-    "GlobalCardinalityCount", "InDomain", "Inverse","Circuit",
+    "GlobalCardinalityCount", "InDomain", "Inverse","Circuit", "CircuitArcs",
     "Table", 'NegativeTable', "ShortTable", "Regular", "MDD",
     "Increasing", "IncreasingStrict", "Decreasing", "DecreasingStrict", 
-    "Precedence", "Cumulative", "NoOverlap", "CumulativeOptional", "NoOverlapOptional",
+    "Precedence", "Cumulative", "Reservoir", "ReservoirOptional", "NoOverlap", "CumulativeOptional", "NoOverlapOptional",
     "LexLess", "LexLessEq", "LexChainLess", "LexChainLessEq",
     # also global functions
     "Abs", "Element", "NDElement", "Minimum", "Maximum", "Count", "Among", "NValue", "NValueExcept", "Division", "Modulo", "Power"
@@ -164,6 +164,10 @@ def global_constraints(solver):
             continue
         elif name == "Inverse":
             yield cp.Inverse(NUM_ARGS, [1,0,2])
+        elif name == "CircuitArcs":
+            b = cp.boolvar(shape=(3, 3), name="arc")
+            arcs = [(i, j, b[i, j]) for i in range(3) for j in range(3) if i != j]
+            yield cp.CircuitArcs(arcs)
         elif name == "Table":
             yield cp.Table(NUM_ARGS, [[0,1,2],[1,2,0],[1,0,2]])
             yield cp.Table(BOOL_ARGS, [[1,0,0],[0,1,0],[0,0,1]])
@@ -201,6 +205,21 @@ def global_constraints(solver):
                 yield cp.Cumulative(s.tolist()+[cp.intvar(0,10)], dur + [cp.intvar(-3,3)], e.tolist()+[cp.intvar(0,10)], 1, cap)
                 yield cp.Cumulative(s, dur, e, cp.intvar(-3,3,shape=3,name="demand"), cap)
                 yield cp.Cumulative(start=s, duration=cp.intvar(1, 5, shape=3), demand=demand, capacity=cap)
+            continue
+
+        elif name == "Reservoir":
+            # contingent: filling by 3 before the withdrawal of 1 exceeds the maximum
+            s = cp.intvar(0, 5, shape=2, name="start")
+            demand = [3, -1]
+            yield cp.Reservoir(s, demand, -1, 2)
+            continue
+
+        elif name == "ReservoirOptional":
+            # the demand of 3 cannot be present: together with the fixed +2 it exceeds the maximum
+            s = cp.intvar(0, 5, shape=3, name="start")
+            demand = [3, -1, 2]
+            is_present = [cp.boolvar(), cp.boolvar(), True]
+            yield cp.ReservoirOptional(s, demand, -1, 2, is_present)
             continue
 
         elif name == "CumulativeOptional":

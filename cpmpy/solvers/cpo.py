@@ -78,6 +78,7 @@ class CPM_cpo(SolverInterface):
                                               'cumulative', 'cumulative_optional', 'no_overlap', 'no_overlap_optional',
                                               "min", "max", "abs", "mul", "div", "mod", "pow", "element", "nvalue"})
     supported_reified_global_constraints = frozenset({"alldifferent", "table", "indomain", "negative_table"})
+    supported_half_reified_global_constraints = supported_reified_global_constraints
 
     _docp = None  # Static attribute to hold the docplex.cp module
 
@@ -236,7 +237,7 @@ class CPM_cpo(SolverInterface):
         # new status, translate runtime
         self.cpo_status = self.cpo_result.get_solve_status()
         self.cpm_status = SolverStatus(self.name)
-        self.cpm_status.runtime = self.cpo_result.get_solve_time() # wallclock time in (float) seconds
+        self.cpm_status.solve_time = self.cpo_result.get_solve_time() # wallclock time in (float) seconds
 
         # translate solver exit status to CPMpy exit status
         if self.cpo_status == "Feasible":
@@ -335,11 +336,11 @@ class CPM_cpo(SolverInterface):
             self.cpo_model.add(docp.modeler.forbidden_assignments(solvars, [vals]))
 
             if time_limit is not None: # update remaining time
-                time_limit -= self.status().runtime
+                time_limit -= self.status().solve_time
         end = time.time()
 
         # update solver status
-        self.cpm_status.runtime = end - start
+        self.cpm_status.solve_time = end - start
         if solution_count:
             if solution_count == solution_limit:
                 self.cpm_status.exitstatus = ExitStatus.FEASIBLE
@@ -444,6 +445,7 @@ class CPM_cpo(SolverInterface):
         cpm_cons = decompose_in_tree(cpm_cons,
                                      supported=self.supported_global_constraints,
                                      supported_reified=self.supported_reified_global_constraints,
+                                     supported_half_reified=self.supported_half_reified_global_constraints,
                                      csemap=self._csemap)
         # no flattening required
         return cpm_cons
@@ -598,11 +600,11 @@ class CPM_cpo(SolverInterface):
                         continue
                     else:
                         task_demand = dom.pulse(task, get_bounds(h))
+                        # a zero-duration task occupies no resource, set as non-active
+                        active = dom.size_of(task) > 0
                         if is_present is not None:
-                            cons += [dom.if_then(self._cpo_expr(is_present[i], boolexpr=True),
-                                                 self._cpo_expr(h) == dom.height_at_start(task, task_demand))]
-                        else:
-                            cons += [self._cpo_expr(h) == dom.height_at_start(task, task_demand)]
+                            active = dom.logical_and(active, self._cpo_expr(is_present[i], boolexpr=True))
+                        cons += [dom.if_then(active, self._cpo_expr(h) == dom.height_at_start(task, task_demand))]
                         total_usage.append(task_demand)
                
                 cons += [dom.sum(total_usage) <= self._cpo_expr(capacity)]
@@ -613,6 +615,11 @@ class CPM_cpo(SolverInterface):
                     end = None
                 else:
                     start, dur, end = cpm_con.args
+
+                if any(lb <= 0 <= ub for lb, ub in zip(*get_bounds(dur))):
+                    # CPO has strict semantics for NoOverlap, post as Cumulative instead
+                    return self._cpo_expr(Cumulative(start, dur, end, demand=1, capacity=1))
+
                 tasks, cons = self._make_tasks(start, dur, end, None)
                 return cons + [dom.no_overlap(tasks)]
             
@@ -622,6 +629,10 @@ class CPM_cpo(SolverInterface):
                     end = None
                 else:
                     start, dur, end, is_present = cpm_con.args
+
+                if any(lb <= 0 <= ub for lb, ub in zip(*get_bounds(dur))):
+                    # CPO has strict semantics, see 'no_overlap'
+                    return self._cpo_expr(CumulativeOptional(start, dur, end, demand=1, capacity=1, is_present=is_present))
 
                 tasks, cons = self._make_tasks(start, dur, end, is_present)
                 return cons + [dom.no_overlap(tasks)]

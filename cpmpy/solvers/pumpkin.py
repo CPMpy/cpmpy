@@ -75,6 +75,7 @@ class CPM_pumpkin(SolverInterface):
     supported_global_constraints = frozenset({"alldifferent", "cumulative", "no_overlap", "table", "negative_table", "indomain",
                                               "min", "max", "abs", "mul", "div", "element"})
     supported_reified_global_constraints = frozenset()
+    supported_half_reified_global_constraints = supported_global_constraints
 
     @staticmethod
     def supported():
@@ -156,7 +157,7 @@ class CPM_pumpkin(SolverInterface):
     def _unsat_at_rootlevel(self):
         self.cpm_status = SolverStatus(self.name)
         self.cpm_status.exitstatus = ExitStatus.UNSATISFIABLE
-        self.cpm_status.runtime = 0 # TODO: use post-time instead?
+        self.cpm_status.solve_time = 0.0 # TODO: use post-time instead?
 
         for var in self.user_vars:
             var._value = None
@@ -219,7 +220,7 @@ class CPM_pumpkin(SolverInterface):
 
         # new status, translate runtime
         self.cpm_status = SolverStatus(self.name)
-        self.cpm_status.runtime = time.time() - start_time
+        self.cpm_status.solve_time = time.time() - start_time
 
         # translate solver exit status to CPMpy exit status
         if self.has_objective(): # check result after optimisation
@@ -280,6 +281,9 @@ class CPM_pumpkin(SolverInterface):
         else: # wipe results
             for cpm_var in self.user_vars:
                 cpm_var._value = None
+            
+            if self.has_objective():
+                self.objective_value_ = None
 
         return has_sol
 
@@ -378,12 +382,14 @@ class CPM_pumpkin(SolverInterface):
         cpm_cons = decompose_in_tree(cpm_cons,
                                      supported=self.supported_global_constraints - self.disabled_global_constraints,
                                      supported_reified=self.supported_reified_global_constraints - self.disabled_global_constraints,
+                                     supported_half_reified=self.supported_half_reified_global_constraints - self.disabled_global_constraints,
                                      csemap=self._csemap)
         cpm_cons = flatten_constraint(cpm_cons, csemap=self._csemap)  # flat normal form
         cpm_cons = only_bv_reifies(cpm_cons, csemap=self._csemap)
         cpm_cons = only_implies(cpm_cons, csemap=self._csemap)
-        supported_halfreif = {"or", "sum", "wsum", "sub", "mul", "div", "abs", "min", "max"}
-        cpm_cons = reify_rewrite(cpm_cons, supported=supported_halfreif, csemap=self._csemap) # reified element not supported yet
+        cpm_cons = reify_rewrite(cpm_cons,
+                                 supported=self.supported_half_reified_global_constraints | {"or", "sum", "wsum", "sub"},
+                                 csemap=self._csemap)
         cpm_cons = only_numexpr_equality(cpm_cons, supported=frozenset(["sum", "wsum", "sub"]),csemap=self._csemap)  # supports >, <, !=
         cpm_cons = canonical_comparison(cpm_cons) # ensure rhs is always a constant
         return cpm_cons

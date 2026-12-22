@@ -1087,17 +1087,15 @@ class Count(GlobalFunction):
         """
         Arguments:
             arr (ListLike[ExprLike]): List of expressions or constants to count in
-            val (ExprLike): 'Value' to count occurences of (can also be an expression)
+            val (ExprLike): 'Value' to count occurrences of (can also be an expression)
         """
         if not is_any_list(arr):
             raise TypeError(f"Count(arr, val) takes an array of expressions as first argument, not: {arr}")
         if is_any_list(val):
             raise TypeError(f"Count(arr, val) takes a numeric expression as second argument, not a list: {val}")
-
-        arr_iter: Iterable[ExprLike] = arr
         if isinstance(arr, np.ndarray):
-            arr_iter = arr.flat  # flatten multi-dimensional arrays
-        arr_lst = list(npint2int(arr_iter))
+            arr = list(arr.flat)  # flatten multi-dimensional arrays
+        arr_lst = list(npint2int(arr))
         val, = npint2int((val,))
         super().__init__("count", (arr_lst, val))
 
@@ -1165,13 +1163,10 @@ class Among(GlobalFunction):
             raise TypeError(f"Among takes as input two arrays, not: {arr} and {vals}")
         if any(isinstance(val, Expression) for val in vals):
             raise TypeError(f"Among takes a set of integer values as input, not {vals}")
-
-        arr_iter: Iterable[ExprLike] = arr
         if isinstance(arr, np.ndarray):
-            arr_iter = arr.flat  # flatten multi-dimensional arrays
-        arr_lst = list(npint2int(arr_iter))
+            arr = list(arr.flat)  # flatten multi-dimensional arrays
+        arr_lst = list(npint2int(arr))
         vals_lst = list(np.asarray(vals).tolist()) # converts np ints to python ints
-
         super().__init__("among", (arr_lst, vals_lst))
 
     @property
@@ -1231,10 +1226,9 @@ class NValue(GlobalFunction):
         """
         if not is_any_list(arr):
             raise ValueError(f"NValue(arr) takes an array as input, not: {arr}")
-        arr_iter: Iterable[ExprLike] = arr
         if isinstance(arr, np.ndarray):
-            arr_iter = arr.flat  # flatten multi-dimensional arrays
-        super().__init__("nvalue", npint2int(arr_iter))
+            arr = list(arr.flat)  # flatten multi-dimensional arrays
+        super().__init__("nvalue", npint2int(arr))
 
     @property
     def args(self) -> tuple[int|Expression, ...]:
@@ -1304,11 +1298,9 @@ class NValueExcept(GlobalFunction):
             raise ValueError("NValueExcept takes an array as input")
         if not is_num(n):
             raise ValueError(f"NValueExcept takes an integer as second argument, but got {n} of type {type(n)}")
-
-        arr_iter: Iterable[ExprLike] = arr
         if isinstance(arr, np.ndarray):
-            arr_iter = arr.flat  # flatten multi-dimensional arrays
-        arr_lst = list(npint2int(arr_iter))
+            arr = list(arr.flat)  # flatten multi-dimensional arrays
+        arr_lst = list(npint2int(arr))
         super().__init__("nvalue_except", (arr_lst, int(n))) # make sure no np integer
 
     @property

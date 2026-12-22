@@ -109,6 +109,7 @@
         AllEqual
         AllEqualExceptN
         Circuit
+        CircuitArcs
         Inverse
         Table
         ShortTable
@@ -120,6 +121,8 @@
         Xor
         Cumulative
         CumulativeOptional
+        Reservoir
+        ReservoirOptional
         NoOverlap
         NoOverlapOptional
         Precedence
@@ -146,7 +149,7 @@ import cpmpy as cp
 from ..exceptions import TypeError
 from .core import Expression, BoolVal, ExprLike, BoolExprLike, ListLike
 from .variables import cpm_array, intvar, boolvar, _BoolVarImpl, NDVarArray, _NumVarImpl
-from .utils import all_pairs, is_bool, STAR, get_bounds, argvals, is_any_list, flatlist, is_num, is_boolexpr, implies, argval
+from .utils import all_pairs, is_bool, STAR, get_bounds, argvals, is_any_list, flatlist, is_num, is_int, is_boolexpr, implies, argval, is_true_cst, is_false_cst
 
 if TYPE_CHECKING:
     from cpmpy.solvers.solver_interface import SolverInterface
@@ -328,7 +331,8 @@ class AllDifferentExcept0(AllDifferentExceptN):
         Arguments:
             args (ListLike[ExprLike]): List of expressions or constants to be different from each other, except those equal to 0
         """
-        super().__init__(flatlist(args), 0)
+        super().__init__(flatlist(args), [0])
+        self.name = "alldifferent_except_0"
 
 class AllEqual(GlobalConstraint):
     """
@@ -421,8 +425,8 @@ class Circuit(GlobalConstraint):
 
     def decompose(self) -> tuple[list[Expression], list[Expression]]:
         """
-            Decomposition of the Circuit global constraint using auxiliary variables to reprsent the order in which we visit all the nodes.
-            Auxiliary variables are defined in the defining part of the decomposition, which is alwasy enforced top-level.
+            Decomposition of the Circuit global constraint using auxiliary variables to represent the order in which we visit all the nodes.
+            Auxiliary variables are defined in the defining part of the decomposition, which is always enforced top-level.
 
         Returns:
             tuple[list[Expression], list[Expression]]: A tuple containing the constraints representing the constraint value and the defining constraints
@@ -457,21 +461,22 @@ class Circuit(GlobalConstraint):
         order = cp.intvar(0, n - 1, shape=n)
 
         constraining : list[Expression] = []
+        defining: list[Expression] = []
+        
         constraining.extend(x >= 0 for x in succ) # lower bound on successors
         constraining.extend(x < n for x in succ)  # upper bound on successors
         constraining.extend(cp.sum(succ[j] == i for j in range(n)) == 1 for i in range(n))  # each node i has exactly one predecessor
-        constraining.append(cp.AllDifferent(order))  # redundant constraint
-        constraining.append(order[0] == 0)
+        defining.append(cp.AllDifferent(order))  # redundant constraint
+        defining.append(order[0] == 0)
 
-        defining: list[Expression] = []
         for i in range(n):
             for j in range(n):
                 if i == j:
                     # forbid self-loops
                     constraining.append(succ[i] != j)
-                if j != 0:
+                elif j != 0:
                     # ensure no subtours, i -> j means order must increase along the edge (can not loop back, except to j=0)
-                    defining.append((succ[i] == j) == (order[i] + 1 == order[j]))
+                    constraining.append((succ[i] == j) == (order[i] + 1 == order[j]))
 
         return constraining, defining
 
@@ -493,6 +498,211 @@ class Circuit(GlobalConstraint):
             idx = arr[idx]
 
         return len(visited) == len(self.args) and idx == 0
+
+
+class CircuitArcs(GlobalConstraint):
+    """
+    Enforces that the selected arcs form a circuit, where (i, j, lit) means node j is the successor of node i when lit is true.
+    Every node that appears in the arcs is visited exactly once. Nodes are represented with integers or strings.
+    Parallel edges are currently not supported. If you need this, please report on GitHub with a usecase.
+    """
+    def __init__(self, arcs: ListLike[tuple[int | str, int | str, BoolExprLike]]):
+        """
+        Arguments:
+            arcs (list[tuple[int | str, int | str, BoolExprLike]]): Arcs ``(source, destination, literal)``. Node ids are integers or strings.
+        """
+
+        if isinstance(arcs, np.ndarray):
+            flat_arcs = arcs.flatten()
+            num_arcs = len(flat_arcs) / 3
+            if not int(num_arcs) == num_arcs: # not divisible by 3
+                raise ValueError(f"CircuitArcs arcs must be triples (source, destination, literal), got {arcs}")
+            arcs = flat_arcs.reshape(int(num_arcs), 3)
+
+        src_ids: list[int | str] = []
+        dst_ids: list[int | str] = []
+        literals = []
+        seen_arcs = set()
+        for arc in arcs:
+            if not is_any_list(arc) or len(arc) != 3:
+                raise ValueError(f"CircuitArcs arcs must be triples (source, destination, literal), got {arc}")
+            src, dst, lit = arc
+            if not is_boolexpr(lit):
+                raise TypeError(f"CircuitArcs arc literal must be Boolean, got {lit}")
+            if isinstance(src, (bool, np.bool_)) or not isinstance(src, (str, int)):
+                raise TypeError(f"CircuitArcs source must be int or string, got {src}")
+            if isinstance(dst, (bool, np.bool_)) or not isinstance(dst, (str, int)):
+                raise TypeError(f"CircuitArcs destination must be int or string, got {dst}")
+            if (src, dst) in seen_arcs:
+                raise ValueError(f"CircuitArcs does not support parallel edges, got {(src, dst)}")
+            seen_arcs.add((src, dst))
+
+            src_ids.append(src)
+            dst_ids.append(dst)
+            literals.append(lit)
+
+        # same restriction as standard Circuit: at least two nodes
+        if len(set(src_ids + dst_ids)) < 2:
+            raise ValueError(f"CircuitArcs must have at least two nodes in the graph, got {set(src_ids + dst_ids)}")
+
+        node_ids = src_ids + dst_ids
+        if any(isinstance(node, str) for node in node_ids) and any(not isinstance(node, str) for node in node_ids):
+            raise TypeError("CircuitArcs node ids must all be integers or all be strings")
+
+        super().__init__("circuit_arcs", tuple(literals))
+        self.tails = np.array(src_ids)
+        self.heads = np.array(dst_ids)
+        self.node_map = {node: i for i, node in enumerate(sorted(set(node_ids)))}
+        self._graph = self._arcs_graph()
+
+    def _arcs_graph(self) -> list[list[tuple[int, BoolExprLike]]]:
+        # normalized successor lists; literals are the current args, so this is rebuilt when they change
+        graph: list[list[tuple[int, BoolExprLike]]] = [[] for _ in range(len(self.node_map))]
+        for src, dst, lit in zip(self.tails, self.heads, self.args):
+            graph[self.node_map[src]].append((self.node_map[dst], lit))
+        return graph
+
+    def update_args(self, args: Iterable[Any], has_subexpr: Optional[bool] = None) -> None:
+        super().update_args(args, has_subexpr)
+        self._graph = self._arcs_graph() # rebuild the graph with new arc literals
+
+    @property
+    def args(self) -> tuple[BoolExprLike,...]:
+        """ READ-ONLY, the well-typed arguments of this global constraint
+        """
+        return self._args
+
+    def decompose(self, positive:bool = False) -> tuple[list[Expression], list[Expression]]:
+        """
+        Reformulate as a standard Circuit constraint following a successors model.
+
+        When exactly one outgoing literal is true, the successor is that arc's head.
+        Otherwise the successor is the node itself, which :class:`Circuit` rejects.
+        ``positive_only`` channels each arc directly instead, which is enough when the reformulation is not negated.
+        
+        Arguments:
+            positive_only (bool, default: False): Channel ``succ[src] == dst`` directly to each arc literal
+
+        Returns:
+            tuple[list[Expression], list[Expression]]: A tuple containing the constraints representing the constraint value and the defining constraints
+        """
+        n = len(self.node_map)
+        succ = intvar(0, n - 1, shape=n)
+        cons: list[Expression] = [Circuit(succ)]
+        defining: list[Expression] = []
+        for src, outgoing in enumerate(self._graph):
+            outgoing_lits = [lit for _, lit in outgoing]
+            heads = [dst for dst, _ in outgoing]
+            if positive:
+                for dst, lit in outgoing:
+                    cons.append((succ[src] == dst) == lit)
+                # define valid successors
+                cons.append(InDomain(succ[src], heads))
+            
+            else: 
+                # circuit formulation should also work in negative context,
+                #  so we need to totally define the aux vars here.
+                sum_out = cp.sum(outgoing_lits) if len(outgoing_lits) > 0 else 0
+                # positive case
+                for dst, lit in outgoing:
+                    defining.append(implies((sum_out == 1) & lit, succ[src] == dst))
+                # negative case
+                defining.append(implies(sum_out != 1, succ[src] == src))
+                # define valid successors
+                defining.append(InDomain(succ[src], heads + [src]))
+
+        return cons, defining
+
+    def decompose_positive(self) -> tuple[list[Expression], list[Expression]]:
+        """
+        Decompose to standard Circuit constraint, only valid in a positive context.
+        Returns:
+            tuple[list[Expression], list[Expression]]: A tuple containing the constraints representing the constraint value and the defining constraints
+        """
+        return self.decompose(positive=True)
+
+    def decompose_linear_positive(self) -> tuple[list[Expression], list[Expression]]:
+        """
+        Sparse Miller-Tucker-Zemlin decomposition, only valid in a positive context.
+
+        Returns:
+            tuple[list[Expression], list[Expression]]: A tuple containing the constraints representing the constraint value and the defining constraints
+        """
+
+        n = len(self.node_map)
+        order = cp.intvar(0, n - 1, shape=n)
+
+        constraining: list[Expression] = []
+        defining: list[Expression] = [cp.AllDifferent(order), order[0] == 0]
+
+        for (src, outgoing) in enumerate(self._graph):
+            outgoing_lits = []
+            for dst, lit in outgoing:
+                if src == dst:
+                    if isinstance(lit, Expression):
+                        constraining.append(lit == 0)
+                    elif is_true_cst(lit):
+                        constraining.append(BoolVal(False))
+                elif dst != 0 and not is_false_cst(lit):
+                    constraining.append(implies(lit, order[src] + 1 == order[dst]))
+                outgoing_lits.append(lit)
+            constraining.append(cp.sum(outgoing_lits) == 1)
+
+        # inverse graph, lists incoming edges for each node
+        inverse_graph: list[list[tuple[int, BoolExprLike]]] = [[] for _ in range(n)]
+        for src, outgoing in enumerate(self._graph):
+            for dst, lit in outgoing:
+                inverse_graph[dst].append((src, lit))
+
+        for (dst, incoming) in enumerate(inverse_graph):
+            incoming_lits = [lit for _, lit in incoming]
+            constraining.append(cp.sum(incoming_lits) == 1)
+
+        return constraining, defining
+
+    def value(self) -> Optional[bool]:
+        """
+        Returns:
+            Optional[bool]: True if the global constraint is satisfied, False otherwise, or None if any argument is not assigned
+        """
+
+        literals = argvals(self.args)
+        if any(lit is None for lit in literals):
+            return None
+
+        n = len(self.node_map)
+        start = 0
+        visited = {start}
+        at = start
+        while 1:
+            to = None
+            i = -1
+            for i, (dst, lit) in enumerate(self._graph[at]):
+                if argval(lit):
+                    to = dst
+                    break
+            if i >= 0 and any(argval(taken) for _, taken in self._graph[at][i + 1:]):
+                return False # two outgoing arcs
+
+            if to is None:
+                return False # no outgoing arcs
+
+            if to in visited:
+                break
+            visited.add(to)
+            at = to
+
+        if to != start:
+            return False # did not return to start
+
+        if len(visited) != n:
+            return False # did not visit all nodes
+
+        return True
+
+    def __repr__(self) -> str:
+        shown = ",".join(f"({i},{j},{lit})" for i, j, lit in zip(self.tails, self.heads, self.args))
+        return f"{self.name}([{shown}])"
 
 
 class Inverse(GlobalConstraint):
@@ -883,6 +1093,8 @@ class Regular(GlobalConstraint):
         
         if not is_any_list(transitions):
             raise TypeError("The second argument of a regular constraint should be a list of transitions")
+        if len(transitions) == 0:
+            raise ValueError("Regular constraint must be given at least one transition")
         _node_type = type(transitions[0][0])
         for s,v,e in transitions:
             if not isinstance(s, _node_type) or not isinstance(e, _node_type) or not isinstance(v, int):
@@ -898,6 +1110,9 @@ class Regular(GlobalConstraint):
         for s, v, e in transitions:
             node_set.update([s,e])
             self.trans_dict[(s, v)] = e
+        # The start and accepting nodes need an id, even if they do not appear in any transition
+        node_set.add(start)
+        node_set.update(accepting)
         self.nodes = sorted(node_set)
         # normalize node_ids to be 0..n-1, allows for smaller domains
         self.node_map = {n: i for i, n in enumerate(self.nodes)}
@@ -924,19 +1139,27 @@ class Regular(GlobalConstraint):
         lb, ub = min(lbs), max(ubs)
 
         transitions = [[self.node_map[n_in], v, self.node_map[n_out]] for n_in, v, n_out in transitions]
+        n_states = len(self.nodes)
 
         if complete:
             # add a sink node for transitions that are not defined. When the Regular constraint is in positive context, this is not needed
-            sink = len(self.nodes)
-            self.nodes.append(sink)
-            self.node_map[sink] = sink
+            # The sink only exists in normalized ids: it is not added to self.nodes/self.node_map (solver interfaces read those),
+            # and a user node id may coincide with the sink's normalized id.
+            sink = n_states
+            n_states += 1
             transitions.extend([[self.node_map[n], v, sink] for n in self.nodes for v in range(lb, ub + 1) if (n, v) not in self.trans_dict])
+            transitions.extend([[sink, v, sink] for v in range(lb, ub + 1)])
+
+        id_start = self.node_map[start]
+        start_transitions = [[v, e] for s, v, e in transitions if s == id_start]
+        if len(start_transitions) == 0:
+            return [cp.BoolVal(False)], [] # no transition leaves the start node, cannot be satisfied
 
         # keep track of current state when traversing the array
-        state_vars = intvar(0, len(self.nodes)-1, shape=len(arr))
-        id_start = self.node_map[start]
+        # shape must be a tuple: intvar(..., shape=1) returns a scalar, not an array
+        state_vars = intvar(0, n_states-1, shape=(len(arr),))
         # optimization: we know the entry node of the automaton, results in smaller table
-        cons: list[Expression] = [Table([arr[0], state_vars[0]], [[v, e] for s, v, e in transitions if s == id_start])]
+        cons: list[Expression] = [Table([arr[0], state_vars[0]], start_transitions)]
         # define the rest of the automaton using transition table
         cons.extend(Table([state_vars[i - 1], arr[i], state_vars[i]], transitions) for i in range(1, len(arr)))
         # last state must be accepting
@@ -973,6 +1196,15 @@ class Regular(GlobalConstraint):
             nodes_set.add(src)
             nodes_set.add(dst)
             values_set.add(value)
+
+        # The start and accepting nodes need an id even without transitions
+        nodes_set.add(start)
+        nodes_set.update(accepting)
+
+        if complete:
+            # The sink node must also capture values in the domain of the array that do not occur in any transition
+            lbs, ubs = get_bounds(arr)
+            values_set.update(range(min(lbs), max(ubs) + 1))
 
         nodes = sorted(nodes_set)
         values = sorted(values_set)
@@ -1025,9 +1257,10 @@ class Regular(GlobalConstraint):
                 defining.append(cp.sum(s[0, j, q] for j in range(len(values))) == 0)
 
         # Enforce flow constraints: flow in = flow out
+        flow_cons = []
         for i in range(1, len(arr)):
             for q in range(len(nodes)):
-                defining.append(cp.sum(s[i - 1, j, q_] for (j, q_) in flow_in[q]) == cp.sum(s[i, j, q] for (j, _) in flow_out[q]))
+                flow_cons.append(cp.sum(s[i - 1, j, q_] for (j, q_) in flow_in[q]) == cp.sum(s[i, j, q] for (j, _) in flow_out[q]))
                 defining.append(cp.sum(s[i - 1, j, q_] for (j, q_) in flow_in[q]) <= 1) # redundant constraint
                 defining.append(cp.sum(s[i, j, q] for (j, _) in flow_out[q]) <= 1) # redundant constraint
 
@@ -1045,7 +1278,12 @@ class Regular(GlobalConstraint):
             for j in range(len(values)):
                 defining.append(cp.sum(s[i, j, q] for q in range(len(nodes))) == (arr[i] == values[j]))
 
-        return constraining, defining
+        if complete:
+            # With a flow from root to sink for every possible assignment, flow constraints can be defining
+            return constraining, defining + flow_cons
+        else:
+            # Without a flow from root to sink for every possible assignment, flow constraints must be constraining
+            return constraining + flow_cons, defining
 
 
     def value(self) -> Optional[bool]:
@@ -1190,8 +1428,9 @@ class MDD(GlobalConstraint):
         dummy_nodes.append(sink_node)
 
         necessary_levels = []
-        for id1 in list(extended_mapping.keys()):
-            level = levels[id1]
+        for id1, level in levels.items():
+            if level == n:
+                continue
             domain = range(arr[level].lb, arr[level].ub + 1)
             for v in domain:
                 if v not in extended_mapping[id1]:
@@ -1631,9 +1870,9 @@ class Cumulative(GlobalConstraint):
 
         lbs, ubs = get_bounds(start)
         horizon = max(ubs) - min(lbs)
-        if (how == "time") or (how == "auto" and len(start) <= horizon):
+        if (how == "time") or (how == "auto" and len(start) >= horizon):
             return self._time_decomposition()
-        elif (how == "task") or (how == "auto" and len(start) > horizon):
+        elif (how == "task") or (how == "auto" and len(start) < horizon):
             return self._task_decomposition()
         raise Exception # should not be reached
 
@@ -1748,10 +1987,308 @@ class Cumulative(GlobalConstraint):
 
         return True
 
+
+class Reservoir(GlobalConstraint):
+    """
+    Enforces that a reservoir stays between a minimum and a maximum level.
+    The level is influenced by the demand of discrete events, which may contribute or subtract from the level.
+
+    Same-time events are added simultaneously, so increasing the level while decreasing
+    it at the same time step with the same amount never exceeds the level.
+
+    Useful for modeling producer/consumer scheduling problems.
+
+    Example with ``start=[1, 3, 5]``, ``demand=[+2, -1, -1]``, ``min_capacity=0``, ``max_capacity=2``:
+
+    .. code-block:: text
+
+        2 |    ---
+        1 |       ---
+        0 |----      ----
+          +----+--+--+------> time
+               1  3  5
+              +2 -1 -1
+    """
+
+    def __init__(self, start: ListLike[ExprLike], demand: ListLike[int|np.integer], min_capacity: int, max_capacity: int):
+        """
+            Arguments:
+                start (ListLike[ExprLike]): Start times of the events
+                demand (ListLike[int]): Demand of each event, positive or negative
+                min_capacity (int): Minimum allowed level
+                max_capacity (int): Maximum allowed level
+        """
+        if not is_any_list(start):
+            raise TypeError("start should be a list")
+        if not is_any_list(demand):
+            raise TypeError("demand should be a list")
+        if not is_int(min_capacity):
+            raise TypeError(f"min_capacity should be an integer, but got {min_capacity}")
+        if not is_int(max_capacity):
+            raise TypeError(f"max_capacity should be an integer, but got {max_capacity}")
+
+        if isinstance(start, np.ndarray):
+            start = list(start.flat)
+        if isinstance(demand, np.ndarray):
+            demand = list(demand.flat)
+        start, demand = list(start), list(demand)
+
+        if any(not is_int(d) for d in demand):
+            raise TypeError("demand should be a list of integer constants.")
+
+        if len(start) != len(demand):
+            raise ValueError(f"Start and demand should have equal length, but got {len(start)} and {len(demand)}")
+        if len(start) == 0:
+            raise ValueError("Need at least one event in a reservoir constraint")
+        if not min_capacity <= 0 <= max_capacity:
+            raise ValueError(f"Allowed capacity should include 0, got min_capacity {min_capacity} and max_capacity {max_capacity}")
+
+        super().__init__("reservoir", (start, demand, min_capacity, max_capacity))
+
+    @property
+    def args(self) -> tuple[list[ExprLike], list[int|np.integer], int, int]:
+        """ READ-ONLY, well-typed argument of this global constraint"""
+        return self._args
+
+    def decompose(self, how: str = "auto") -> tuple[list[Expression], list[Expression]]:
+        """
+        Decompose the Reservoir constraint.
+        Supports a time-based or a task-based decomposition.
+        By default, the decomposition is chosen based on the number of events and the horizon.
+
+        Arguments:
+            how (str): how the reservoir constraint should be decomposed, can be "time", "task", or "auto" (default)
+
+        Returns:
+            tuple[list[Expression], list[Expression]]: A tuple containing the constraints representing the constraint value and the defining constraints
+        """
+        if how not in ["time", "task", "auto"]:
+            raise ValueError(f"how can only be time, task, or auto (default), but got {how}")
+
+        start = self.args[0]
+        
+        lbs, ubs = get_bounds(start)
+        horizon = max(ubs) - min(lbs)
+        if (how == "time") or (how == "auto" and len(start) >= horizon):
+            return self._time_decomposition()
+        elif (how == "task") or (how == "auto" and len(start) < horizon):
+            return self._task_decomposition()
+        raise Exception # should not be reached
+
+    def _task_decomposition(self) -> tuple[list[Expression], list[Expression]]:
+        """
+        Task-based decomposition: the level only changes at event times, so it
+        is enough to check it at each event, after every event scheduled at
+        that same time.
+
+        Returns:
+            tuple[list[Expression], list[Expression]]: A tuple containing the constraints representing the constraint value and the defining constraints
+        """
+        start, demand, min_capacity, max_capacity = self.args
+        cons: list[Expression] = []
+
+        for i in range(len(start)):
+            level = cp.sum(demand[j] * (start[j] <= start[i]) for j in range(len(start)))
+            cons.append(level >= min_capacity)
+            cons.append(level <= max_capacity)
+        return cons, []
+
+    def _time_decomposition(self) -> tuple[list[Expression], list[Expression]]:
+        """
+        Time-based decomposition: for every time point in the horizon, the
+        sum of demands of events that have already started stays within bounds.
+
+        Returns:
+            tuple[list[Expression], list[Expression]]: A tuple containing the constraints representing the constraint value and the defining constraints
+        """
+        start, demand, min_capacity, max_capacity = self.args
+        cons: list[Expression] = []
+    
+        lbs, ubs = get_bounds(start)
+        for t in range(min(lbs), max(ubs) + 1):
+            level = cp.sum(d * (s <= t) for s, d in zip(start, demand))
+            cons.append(level >= min_capacity)
+            cons.append(level <= max_capacity)
+        return cons, []
+
+    def value(self) -> Optional[bool]:
+        """
+        Returns:
+            Optional[bool]: True if the global constraint is satisfied, False otherwise, or None if any argument is not assigned
+        """
+        start, demand, min_capacity, max_capacity = argvals(self.args)
+        if any(a is None for a in list(start) + list(demand) + [min_capacity, max_capacity]):
+            return None
+
+        # add same-time events together to get the level
+        change : dict[int,int] = dict()
+        for s, d in zip(start, demand):
+            change[s] = change.get(s, 0) + d
+
+        level = 0
+        for t in sorted(change):
+            level += change[t]
+            if level < min_capacity or level > max_capacity:
+                return False
+        return True
+
+
+class ReservoirOptional(GlobalConstraint):
+    """
+    Optional version of :class:`~cpmpy.expressions.globalconstraints.Reservoir`.
+    Enforces that a reservoir stays between a minimum and a maximum level.
+    The level is influenced by the demand of optional discrete events, which may contribute or subtract from the level.
+
+    Same-time events are added simultaneously, so increasing the level while decreasing
+    it at the same time step with the same amount never exceeds the level.
+
+    Useful for modeling producer/consumer scheduling problems.
+
+    Example with ``start=[1, 3, 5]``, ``demand=[+2, 4, -1]``, ``is_present=[True, False, True]``,
+    ``min_capacity=0``, ``max_capacity=2`` (middle event is inactive):
+
+    .. code-block:: text
+
+        2 |    ------
+        1 |          ----
+        0 |----
+          +----+--+--+------> time
+               1  3  5
+              +2  x -1
+    """
+
+    def __init__(self, start: ListLike[ExprLike], demand: ListLike[int|np.integer], min_capacity: int, max_capacity: int, is_present: ListLike[BoolExprLike]):
+        """
+            Arguments:
+                start (ListLike[ExprLike]): Start times of the events
+                demand (ListLike[ExprLike]): Demand of each event, positive or negative
+                min_capacity (int): Minimum allowed level
+                max_capacity (int): Maximum allowed level
+                is_present (ListLike[BoolExprLike]): Whether each event takes place
+        """
+        if not is_any_list(start):
+            raise TypeError("start should be a list")
+        if not is_any_list(demand):
+            raise TypeError("demand should be a list")
+        if not is_any_list(is_present):
+            raise TypeError("is_present should be a list")
+        if not is_int(min_capacity):
+            raise TypeError(f"min_capacity should be an integer, but got {min_capacity}")
+        if not is_int(max_capacity):
+            raise TypeError(f"max_capacity should be an integer, but got {max_capacity}")
+
+        if isinstance(start, np.ndarray):
+            start = list(start.flat)
+        if isinstance(demand, np.ndarray):
+            demand = list(demand.flat)
+        if isinstance(is_present, np.ndarray):
+            is_present = list(is_present.flat)
+        start, demand, is_present = list(start), list(demand), list(is_present)
+
+        if any(not is_int(d) for d in demand):
+            raise TypeError("demand should be a list of integer constants.")
+
+        if len(start) != len(demand):
+            raise ValueError(f"Start and demand should have equal length, but got {len(start)} and {len(demand)}")
+        if len(start) != len(is_present):
+            raise ValueError(f"Start and is_present should have equal length, but got {len(start)} and {len(is_present)}")
+        if len(start) == 0:
+            raise ValueError("Need at least one event in a reservoir constraint")
+        if not min_capacity <= 0 <= max_capacity:
+            raise ValueError(f"Allowed capacity should include 0, got min_capacity {min_capacity} and max_capacity {max_capacity}")
+
+        super().__init__("reservoir_optional", (start, demand, min_capacity, max_capacity, is_present))
+
+    @ property
+    def args(self) -> tuple[list[ExprLike], list[int|np.integer], int, int, list[BoolExprLike]]:
+        """ READ-ONLY, well-typed argument of this global function"""
+        return self._args
+
+    def decompose(self, how: str = "auto") -> tuple[list[Expression], list[Expression]]:
+        """
+        Decompose the optional Reservoir constraint.
+        Supports a time-based or a task-based decomposition.
+        By default, the decomposition is chosen based on the number of events and the horizon.
+
+        Arguments:
+            how (str): how the reservoir constraint should be decomposed, can be "time", "task", or "auto" (default)
+
+        Returns:
+            tuple[list[Expression], list[Expression]]: A tuple containing the constraints representing the constraint value and the defining constraints
+        """
+        if how not in ["time", "task", "auto"]:
+            raise ValueError(f"how can only be time, task, or auto (default), but got {how}")
+
+        start = self.args[0]
+        lbs, ubs = get_bounds(start)
+        horizon = max(ubs) - min(lbs)
+        if (how == "time") or (how == "auto" and len(start) >= horizon):
+            return self._time_decomposition()
+        elif (how == "task") or (how == "auto" and len(start) < horizon):
+            return self._task_decomposition()
+        raise Exception # should not be reached
+
+    def _task_decomposition(self) -> tuple[list[Expression], list[Expression]]:
+        """
+        Task-based decomposition. The level only changes when a present event
+        starts, so it is checked at each present event after every other
+        present event at that same time.
+
+        Returns:
+            tuple[list[Expression], list[Expression]]: A tuple containing the constraints representing the constraint value and the defining constraints
+        """
+        start, demand, min_capacity, max_capacity, is_present = self.args
+        cons: list[Expression] = []
+        for i in range(len(start)):
+            level = cp.sum(demand[j] * (is_present[j] & (start[j] <= start[i])) for j in range(len(start)))
+            cons.append(level >= min_capacity)
+            cons.append(level <= max_capacity)
+        return cons, []
+
+    def _time_decomposition(self) -> tuple[list[Expression], list[Expression]]:
+        """
+        Time-based decomposition: at every time point, the sum of demands of
+        present events that have already started stays within bounds.
+
+        Returns:
+            tuple[list[Expression], list[Expression]]: A tuple containing the constraints representing the constraint value and the defining constraints
+        """
+        start, demand, min_capacity, max_capacity, is_present = self.args
+        cons: list[Expression] = []
+        lbs, ubs = get_bounds(start)
+        for t in range(min(lbs), max(ubs) + 1):
+            level = cp.sum(d * (p & (s <= t)) for s, d, p in zip(start, demand, is_present))
+            cons.append(level >= min_capacity)
+            cons.append(level <= max_capacity)
+        return cons, []
+
+    def value(self) -> Optional[bool]:
+        """
+        Returns:
+            Optional[bool]: True if the global constraint is satisfied, False otherwise, or None if any argument is not assigned
+        """
+        start, demand, min_capacity, max_capacity, is_present = argvals(self.args)
+        if any(a is None for a in list(start) + list(demand) + list(is_present) + [min_capacity, max_capacity]):
+            return None
+        
+        # add same-time events together to get the level
+        change : dict[int,int] = dict()
+        for s, d, p in zip(start, demand, is_present):
+            if p:
+                change[s] = change.get(s, 0) + d
+
+        level = 0
+        for t in sorted(change):
+            level += change[t]
+            if level < min_capacity or level > max_capacity:
+                return False
+        return True
+
+
 class CumulativeOptional(GlobalConstraint):
     """
         Generalization of the Cumulative constraint which allows for optional tasks.
-        A task is only scheduled if the corresponing is_present variable is set to True.
+        A task is only scheduled if the corresponding is_present variable is set to True.
 
         If the task is present, the constraint enforces that:
         - duration >= 0
@@ -1835,9 +2372,9 @@ class CumulativeOptional(GlobalConstraint):
 
         lbs, ubs = get_bounds(start)
         horizon = max(ubs) - min(lbs)
-        if (how == "time") or (how == "auto" and len(start) <= horizon):
+        if (how == "time") or (how == "auto" and len(start) >= horizon):
             return self._time_decomposition()
-        elif (how == "task") or (how == "auto" and len(start) > horizon):
+        elif (how == "task") or (how == "auto" and len(start) < horizon):
             return self._task_decomposition()
         raise Exception # should not be reached
 
@@ -1959,6 +2496,8 @@ class NoOverlap(GlobalConstraint):
     Enforces that a set of tasks are scheduled without overlapping, and enforces:
         - duration >= 0
         - start + duration == end
+
+    Zero-duration tasks occupy no time, so they never overlap with any other tasks.
     """
 
     def __init__(self, start: ListLike[ExprLike], duration: ListLike[ExprLike], end: Optional[ListLike[ExprLike]] = None):
@@ -2003,9 +2542,9 @@ class NoOverlap(GlobalConstraint):
             cons += [start[i] + duration[i] == end[i] for i in range(len(start))]
         
         cons += [d >= 0 for d in duration]
-            
-        for (s1, e1), (s2, e2) in all_pairs(zip(start, end)):
-            cons.append((e1 <= s2) | (e2 <= s1))
+
+        for (s1, d1, e1), (s2, d2, e2) in all_pairs(zip(start, duration, end)):
+            cons.append(cp.any([d1 == 0, d2 == 0, e1 <= s2, e2 <= s1]))
         return cons, []
 
     def value(self) -> Optional[bool]:
@@ -2020,29 +2559,31 @@ class NoOverlap(GlobalConstraint):
             end = [s + d for s,d in zip(start, duration)]
         else:
             start, duration,end = argvals(self.args)
-            if any(a is None for a in [start, duration,end]):
+            if any(a is None for a in start + duration + end):
                 return None
        
         if any(d < 0 for d in duration):
             return False
         if any(s + d != e for s,d,e in zip(start, duration,end)):
             return False
-        for (s1,d1), (s2,d2) in all_pairs(zip(start,duration)):
-            if s1 + d1 > s2 and s2 + d2 > s1:
-                return False
-        return True
+
+        # zero-duration tasks occupy no time, the other tasks may not overlap: sorted by start
+        # time, that means every task has to start after the previous one ended
+        tasks = sorted((s,e) for s,d,e in zip(start, duration, end) if d > 0)
+        return all(e <= s for (_,e), (s,_) in zip(tasks, tasks[1:]))
 
 class NoOverlapOptional(GlobalConstraint):
     """
         Generalization of the NoOverlap constraint which allows for optional tasks.
-        A task is only scheduled if the corresponing is_present variable is set to True.
+        A task is only scheduled if the corresponding is_present variable is set to True.
 
         The constraint enforces that all present tasks are scheduled without overlapping, and for each present task, the constraint enforces that:
         - duration >= 0
-        - demand >= 0
         - start + duration == end
 
         if the task is not present, it does not enforce any of the above.
+
+        Zero-duration tasks occupy no time, so they never overlap with any other tasks.
     """
     
     def __init__(self, start: ListLike[ExprLike], duration: ListLike[ExprLike], end: Optional[ListLike[ExprLike]] = None, is_present: Optional[ListLike[BoolExprLike]] = None):
@@ -2083,17 +2624,19 @@ class NoOverlapOptional(GlobalConstraint):
             tuple[Sequence[Expression], Sequence[Expression]]: A tuple containing the constraints representing the constraint value and the defining constraints
         """
 
-        cons = []
+        cons: list[Expression] = []
 
         if len(self.args) == 3:
             start, duration, is_present = self.args
             end = [start[i] + duration[i] for i in range(len(start))]
         else:
             start, duration, end, is_present = self.args
-            cons += [implies(is_present[i], start[i] + duration[i] == end[i]) for i in range(len(start))]
-        
-        for (s1, e1, p1), (s2, e2, p2) in all_pairs(zip(start, end, is_present)):
-            cons += [implies(p1 & p2, (e1 <= s2) | (e2 <= s1))]
+            cons.extend(implies(is_present[i], start[i] + duration[i] == end[i]) for i in range(len(start)))
+
+        cons.extend(implies(p, d >= 0) for d, p in zip(duration, is_present))  # enforce non-negative durations when present
+
+        for (s1, d1, e1, p1), (s2, d2, e2, p2) in all_pairs(zip(start, duration, end, is_present)):
+            cons.append(implies(p1 & p2, cp.any([d1 == 0, d2 == 0, e1 <= s2, e2 <= s1])))
         return cons, []
 
     def value(self) -> Optional[bool]:
@@ -2116,10 +2659,11 @@ class NoOverlapOptional(GlobalConstraint):
             return False
         if any(p and s + d != e for s,d,e,p in zip(start, duration,end, is_present)):
             return False
-        for (s1,d1,p1), (s2,d2,p2) in all_pairs(zip(start,duration,is_present)):
-            if p1 and p2 and (s1 + d1 > s2) and (s2 + d2 > s1):
-                return False
-        return True
+
+        # absent tasks are not scheduled and zero-duration tasks occupy no time, the other tasks
+        # may not overlap: sorted by start time, every task has to start after the previous ended
+        tasks = sorted((s,e) for s,d,e,p in zip(start, duration, end, is_present) if p and d > 0)
+        return all(e <= s for (_,e), (s,_) in zip(tasks, tasks[1:]))
     
 class Precedence(GlobalConstraint):
     """
@@ -2199,16 +2743,38 @@ class GlobalCardinalityCount(GlobalConstraint):
             occ (ListLike[ExprLike]): List of expressions or constants representing the number of occurrences of each value
             closed (bool): Whether the constraint is closed, if true, `vars` can only take values in `vals`
         """
-        if not is_any_list(vars):
-            raise TypeError("GlobalCardinalityCount expects a list of variables, but got", vars)
-        if not is_any_list(vals) or not all(is_num(v) for v in vals):
-            raise TypeError("GlobalCardinalityCount expects a list of values, but got", vals)
-        if not is_any_list(occ):
-            raise TypeError("GlobalCardinalityCount expects a list of variables as occurrences, but got", occ)
-        if len(vals) != len(occ):
+        if isinstance(vars, np.ndarray):
+            vars_lst = list(vars.flat)
+        elif isinstance(vars, list):
+            vars_lst = vars
+        else:
+            vars_lst = list(vars)
+
+        if isinstance(vals, np.ndarray):
+            vals_lst = list(vals.flat)
+        elif isinstance(vals, list):
+            vals_lst = vals
+        else:
+            vals_lst = list(vals)
+        if not all(is_int(v) for v in vals_lst):
+            raise TypeError("GlobalCardinalityCount expects a list of integer constants, but got", vals_lst)
+
+        if isinstance(occ, np.ndarray):
+            occ_lst = list(occ.flat)
+        elif isinstance(occ, list):
+            occ_lst = occ
+        else:
+            occ_lst = list(occ)
+
+        if len(vals_lst) != len(occ_lst):
             raise ValueError(f"Number of values and occurrences must be equal, but got {len(vals)} and {len(occ)}")
-        super().__init__("gcc", (list(vars), list(vals), list(occ)))
+        super().__init__("gcc", (vars_lst, vals_lst, occ_lst))
         self.closed = closed
+
+    @property
+    def args(self) -> tuple[list[ExprLike], list[int|np.integer], list[ExprLike]]:
+        """ READ-ONLY, well-typed argument of this global function"""
+        return self._args
 
     def decompose(self) -> tuple[list[Expression], list[Expression]]:
         """
@@ -2221,14 +2787,20 @@ class GlobalCardinalityCount(GlobalConstraint):
         vars, vals, occ = self.args
         counts = [cp.Count(vars, v) for v in vals]
         constraints = [cnt == o for cnt, o in zip(counts, occ)]
+        int_vals = [int(val) for val in vals]
         if self.closed:
-            constraints.extend([InDomain(v, vals) for v in vars])
+            for var in vars:
+                if isinstance(var, Expression):
+                    constraints.append(InDomain(var, int_vals))
+                else: # constant
+                    constraints.append(cp.BoolVal(var in int_vals))
+
             # redundant constraint
             constraints.append(cp.sum(counts) == len(vars))
         else:
             # redundant constraint
             constraints.append(cp.sum(counts) <= len(vars))
-            
+
         return constraints, []
 
     def value(self) -> Optional[bool]:
@@ -2241,8 +2813,8 @@ class GlobalCardinalityCount(GlobalConstraint):
         if any(x is None for x in vars + occ):
             return None
 
-        vals = np.array(vals)
-        for val, cnt in zip(vals, occ):
+        vals_np = np.array(vals)
+        for val, cnt in zip(vals_np, occ):
             if sum(vars == val) != cnt:
                 return False
         
