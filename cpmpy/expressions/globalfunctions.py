@@ -1092,9 +1092,11 @@ class Count(GlobalFunction):
             raise TypeError(f"Count(arr, val) takes an array of expressions as first argument, not: {arr}")
         if is_any_list(val):
             raise TypeError(f"Count(arr, val) takes a numeric expression as second argument, not a list: {val}")
-        if isinstance(arr, np.ndarray):
-            arr = list(arr.flat)  # flatten multi-dimensional arrays
-        arr_lst = list(npint2int(arr))
+        arr_lst: list[int|Expression]
+        if isinstance(arr, np.ndarray):  # flatten; tolist() makes python ints of a numeric array
+            arr_lst = arr.ravel().tolist() if arr.dtype != object else list(npint2int(arr.flat))
+        else:
+            arr_lst = list(npint2int(arr))
         val, = npint2int((val,))
         super().__init__("count", (arr_lst, val))
 
@@ -1159,9 +1161,11 @@ class Among(GlobalFunction):
             raise TypeError(f"Among takes as input two arrays, not: {arr} and {vals}")
         if any(isinstance(val, Expression) for val in vals):
             raise TypeError(f"Among takes a set of integer values as input, not {vals}")
-        if isinstance(arr, np.ndarray):
-            arr = list(arr.flat)  # flatten multi-dimensional arrays
-        arr_lst = list(npint2int(arr))
+        arr_lst: list[int|Expression]
+        if isinstance(arr, np.ndarray):  # flatten; tolist() makes python ints of a numeric array
+            arr_lst = arr.ravel().tolist() if arr.dtype != object else list(npint2int(arr.flat))
+        else:
+            arr_lst = list(npint2int(arr))
         vals_lst = list(np.asarray(vals).tolist())  # converts np ints to python ints
         super().__init__("among", (arr_lst, vals_lst))
 
@@ -1222,9 +1226,12 @@ class NValue(GlobalFunction):
         """
         if not is_any_list(arr):
             raise ValueError(f"NValue(arr) takes an array as input, not: {arr}")
-        if isinstance(arr, np.ndarray):
-            arr = list(arr.flat)  # flatten multi-dimensional arrays
-        super().__init__("nvalue", npint2int(arr))
+        args: tuple[int|Expression, ...]
+        if isinstance(arr, np.ndarray):  # flatten; tolist() makes python ints of a numeric array
+            args = tuple(arr.ravel().tolist()) if arr.dtype != object else npint2int(arr.flat)
+        else:
+            args = npint2int(arr)
+        super().__init__("nvalue", args)
 
     @property
     def args(self) -> tuple[int|Expression, ...]:
@@ -1294,9 +1301,11 @@ class NValueExcept(GlobalFunction):
             raise ValueError("NValueExcept takes an array as input")
         if not is_num(n):
             raise ValueError(f"NValueExcept takes an integer as second argument, but got {n} of type {type(n)}")
-        if isinstance(arr, np.ndarray):
-            arr = list(arr.flat)  # flatten multi-dimensional arrays
-        arr_lst = list(npint2int(arr))
+        arr_lst: list[int|Expression]
+        if isinstance(arr, np.ndarray):  # flatten; tolist() makes python ints of a numeric array
+            arr_lst = arr.ravel().tolist() if arr.dtype != object else list(npint2int(arr.flat))
+        else:
+            arr_lst = list(npint2int(arr))
         super().__init__("nvalue_except", (arr_lst, int(n)))  # make sure no np integer
 
     @property
