@@ -88,8 +88,6 @@ import sys
 import warnings  # for deprecation warning
 import math
 from typing import Any, Optional, Iterable, NoReturn, Final, cast
-
-from typing_extensions import Unpack
 import numpy as np
 import cpmpy as cp
 
@@ -594,9 +592,10 @@ class Division(GlobalFunction):
         Returns:
             int: The integer division of the arguments, or None if the arguments are not assigned
         """
-        x,y = argvals(self.args)
-        if x is None or y is None:
+        vals = argvals_intexpr(self.args)
+        if vals is None:
             return None
+        x, y = vals
 
         try:
             return int(x / y)  # integer division, rounding towards zero
@@ -612,9 +611,7 @@ class Division(GlobalFunction):
         Returns:
             tuple[int, int]: A tuple of (lower bound, upper bound) for the integer division
         """
-        x,y = self.args
-        x_lb, x_ub = get_bounds(x)
-        y_lb, y_ub = get_bounds(y)
+        (x_lb, y_lb), (x_ub, y_ub) = get_bounds_intexpr(self.args)
 
         if y_lb <= 0 <= y_ub:
             if y_lb == y_ub:
@@ -696,9 +693,10 @@ class Modulo(GlobalFunction):
         Returns:
             int: The modulo of the arguments, or None if the arguments are not assigned
         """
-        x,y = argvals(self.args)
-        if x is None or y is None:
+        vals = argvals_intexpr(self.args)
+        if vals is None:
             return None
+        x, y = vals
 
         try:  # modulo defined with integer division
             return x - (y * int(x / y))
@@ -714,8 +712,7 @@ class Modulo(GlobalFunction):
         Returns:
             tuple[int, int]: A tuple of (lower bound, upper bound) for the modulo
         """
-        lb1, ub1 = get_bounds(self.args[0])
-        lb2, ub2 = get_bounds(self.args[1])
+        (lb1, lb2), (ub1, ub2) = get_bounds_intexpr(self.args)
         if lb2 == ub2 == 0:
             raise ZeroDivisionError("Domain of {} only contains 0".format(self.args[1]))
 
@@ -747,11 +744,13 @@ class Power(GlobalFunction):
     def __init__(self, base: Expression, exponent: int|np.integer):
         """
         Arguments:
-            base (Expression): Expression or constant to raise to the power
+            base (Expression): Expression to raise to the power
             exponent (int | np.integer): Non-negative integer exponent (constant only, no variable)
         """
-        if not is_num(exponent):
-            raise TypeError(f"Power constraint takes an integer number as second argument, not: {exponent}")
+        if not isinstance(base, Expression):
+            raise TypeError(f"Power constraint takes an expression as first argument, not: {base} of type {type(base)}")
+        if not isinstance(exponent, (int, np.integer)):
+            raise TypeError(f"Power constraint takes an integer as second argument, not: {exponent} of type {type(exponent)}")
         if exponent < 0:
             raise ValueError(f"Power constraint only supports non-negative integer exponents, not: {exponent}")
         super().__init__("pow", (base, int(exponent)))
@@ -789,7 +788,7 @@ class Power(GlobalFunction):
         if base_val is None:
             return None
 
-        return base_val**exp
+        return int(base_val**exp)  # exp >= 0, but int ** int is typed Any
 
     def get_bounds(self) -> tuple[int, int]:
         """
@@ -803,7 +802,7 @@ class Power(GlobalFunction):
             return 1, 1
 
         # exp is guaranteed to be a constant greater than 0
-        lb_base, ub_base = get_bounds(base)
+        lb_base, ub_base = base.get_bounds()
     
         bounds = [lb_base ** exp, ub_base ** exp]
         if lb_base < 0 < ub_base:
@@ -978,7 +977,7 @@ class NDElement(GlobalFunction):
         super().__init__("nd_element", (nd_array, *tuple(indices)))
 
     @property
-    def args(self) -> tuple[NDVarArray, Unpack[tuple[Expression, ...]]]: # Python 3.11+ supports *tuple[Expression,...]
+    def args(self) -> tuple[Any, ...]: # (NDVarArray, *indices), which `tuple[NDVarArray, *tuple[Expression, ...]]` only expresses on Python 3.11+
         """ READ-ONLY, well-typed argument of this global function"""
         return self._args
 
@@ -1193,8 +1192,8 @@ class Among(GlobalFunction):
             Optional[int]: The number of variables in arr that take a value present in vals, or None if any element in arr is not assigned
         """
         arr, vals = self.args
-        varr = argvals(arr)
-        if any(v is None for v in varr):
+        varr = argvals_intexpr(arr)
+        if varr is None:
             return None
 
         vals_set = frozenset(vals) # faster lookups below
