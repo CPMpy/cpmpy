@@ -557,7 +557,7 @@ class Division(GlobalFunction):
         """ READ-ONLY, well-typed argument of this global function"""
         return self._args
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         """
         Returns:
             str: String representation of integer division as 'x div y'
@@ -656,7 +656,7 @@ class Modulo(GlobalFunction):
         """ READ-ONLY, well-typed argument of this global function"""
         return self._args
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         """
         Returns:
             str: String representation with 'mod' as notation
@@ -858,7 +858,7 @@ class Element(GlobalFunction):
         """ READ-ONLY, well-typed argument of this global function"""
         return self._args
 
-    def __getitem__(self, index):
+    def __getitem__(self, index: Any) -> NoReturn:
         raise CPMpyException("For using multi-dimensional Element, use comma-separated indices on the original array, e.g. instead of Arr[Idx1][Idx2], do Arr[Idx1, Idx2].")
 
     def value(self) -> Optional[int]:
@@ -981,7 +981,7 @@ class NDElement(GlobalFunction):
         """ READ-ONLY, well-typed argument of this global function"""
         return self._args
 
-    def __getitem__(self, index):
+    def __getitem__(self, index: Any) -> NoReturn:
         raise CPMpyException("For using multi-dimensional Element, use comma-separated indices on the original array.")
 
     def value(self) -> Optional[int]:
@@ -1121,14 +1121,11 @@ class Count(GlobalFunction):
             Optional[int]: The number of occurrences of val in arr, or None if val or any element in arr is not assigned
         """
         arr, val = self.args
-        vval = argval(val)
-        if vval is None:
+        vals = argvals_intexpr([*arr, val])
+        if vals is None:
             return None
 
-        varr = [argval(a) for a in arr]
-        if any(v is None for v in varr):
-            return None
-
+        *varr, vval = vals
         return sum((a == vval) for a in varr)
 
     def get_bounds(self) -> tuple[int, int]:
@@ -1261,8 +1258,8 @@ class NValue(GlobalFunction):
         Returns:
             Optional[int]: The number of distinct values in the array, or None if any element in arr is not assigned
         """
-        vargs = [argval(a) for a in self.args]
-        if any(v is None for v in vargs):
+        vargs = argvals_intexpr(self.args)
+        if vargs is None:
             return None
 
         return len(set(vargs))
@@ -1331,8 +1328,8 @@ class NValueExcept(GlobalFunction):
             Optional[int]: The number of distinct values in the array, excluding value n, or None if any element in arr is not assigned
         """
         arr, n = self.args
-        varr = [argval(a) for a in arr]
-        if any(v is None for v in varr):
+        varr = argvals_intexpr(arr)
+        if varr is None:
             return None
 
         if n in varr:
