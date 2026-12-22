@@ -197,7 +197,7 @@ class CPM_cpo(SolverInterface):
 
         # edge case, empty model, ensure the solver has something to solve
         if not len(self._varmap):  # no variables at all, not even auxiliary ones
-            self.add(intvar(1, 1) == 1, auxiliary=True)
+            self.add(intvar(1, 1) == 1, user_vars=False)
 
         # call the solver, with parameters
         if 'LogVerbosity' not in kwargs:
@@ -302,7 +302,7 @@ class CPM_cpo(SolverInterface):
 
         # edge case, empty model, ensure the solver has something to solve
         if not len(self._varmap):  # no variables at all, not even auxiliary ones
-            self.add(intvar(1, 1) == 1, auxiliary=True)
+            self.add(intvar(1, 1) == 1, user_vars=False)
 
         docp = self.get_docp()
         solution_count = 0
@@ -411,7 +411,7 @@ class CPM_cpo(SolverInterface):
                                                supported=self.supported_global_constraints,
                                                supported_reified=self.supported_reified_global_constraints,
                                                csemap=self._csemap)
-        self.add(decomp_cons, auxiliary=True)
+        self.add(decomp_cons, user_vars=False)
 
         dom = self.get_docp().modeler
         if self.has_objective():
@@ -453,7 +453,7 @@ class CPM_cpo(SolverInterface):
         # no flattening required
         return cpm_cons
 
-    def add(self, cpm_expr: NestedBoolExprLike, auxiliary: bool = False) -> "CPM_cpo":
+    def add(self, cpm_expr: NestedBoolExprLike, user_vars: bool = True) -> "CPM_cpo":
         """
             Eagerly add a constraint to the underlying solver.
 
@@ -468,14 +468,15 @@ class CPM_cpo(SolverInterface):
 
             Arguments:
                 cpm_expr (NestedBoolExprLike): CPMpy expression, or list thereof
-                auxiliary (bool): if True, the variables of `cpm_expr` are not registered as user variables. Solver interfaces use it for the constraints they create themselves.
+                user_vars (bool): whether the variables of `cpm_expr` are user variables (default: True).
+                    Internal: solver interfaces set it to False for the constraints they create themselves.
 
             Returns:
                 self
         """
 
         # add new user vars to the set
-        if not auxiliary:
+        if user_vars:
             get_variables(cpm_expr, collect=self.user_vars)
 
         for cpm_con in self.transform(cpm_expr):

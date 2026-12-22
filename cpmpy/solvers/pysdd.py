@@ -154,7 +154,7 @@ class CPM_pysdd(SolverInterface):
 
         # edge case, empty model, ensure the solver has something to solve
         if not len(self._varmap):  # no variables at all, not even auxiliary ones
-            self.add(boolvar() == True, auxiliary=True)
+            self.add(boolvar() == True, user_vars=False)
 
         has_sol = True
         if self.pysdd_root is not None:
@@ -208,7 +208,7 @@ class CPM_pysdd(SolverInterface):
 
         # edge case, empty model, ensure the solver has something to solve
         if not len(self._varmap):  # no variables at all, not even auxiliary ones
-            self.add(boolvar() == True, auxiliary=True)
+            self.add(boolvar() == True, user_vars=False)
 
         if time_limit is not None:
             raise NotImplementedError("PySDD.solveAll(), time_limit not (yet?) supported")
@@ -315,7 +315,7 @@ class CPM_pysdd(SolverInterface):
         cpm_cons = simplify_boolean(cpm_cons)  # for cleaning (BE >= 0) and such
         return cpm_cons
 
-    def add(self, cpm_expr: NestedBoolExprLike, auxiliary: bool = False) -> "CPM_pysdd":
+    def add(self, cpm_expr: NestedBoolExprLike, user_vars: bool = True) -> "CPM_pysdd":
         """
             Eagerly add a constraint to the underlying solver.
 
@@ -330,7 +330,8 @@ class CPM_pysdd(SolverInterface):
 
             Arguments:
                 cpm_expr (NestedBoolExprLike): CPMpy expression, or list thereof
-                auxiliary (bool): if True, the variables of `cpm_expr` are not registered as user variables. Solver interfaces use it for the constraints they create themselves.
+                user_vars (bool): whether the variables of `cpm_expr` are user variables (default: True).
+                    Internal: solver interfaces set it to False for the constraints they create themselves.
 
             Returns:
                 self
@@ -339,7 +340,7 @@ class CPM_pysdd(SolverInterface):
         newvars = get_variables(cpm_expr)
 
         # add new user vars to the set
-        if not auxiliary:
+        if user_vars:
             self.user_vars |= set(newvars)
 
         # transform and post the constraints

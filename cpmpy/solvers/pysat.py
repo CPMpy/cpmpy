@@ -434,7 +434,7 @@ class CPM_pysat(SolverInterface):
         cpm_cons = only_positive_coefficients(cpm_cons)
         return cpm_cons
 
-    def add(self, cpm_expr: NestedBoolExprLike, auxiliary: bool = False) -> "CPM_pysat":
+    def add(self, cpm_expr: NestedBoolExprLike, user_vars: bool = True) -> "CPM_pysat":
         """
             Eagerly add a constraint to the underlying solver.
 
@@ -452,13 +452,14 @@ class CPM_pysat(SolverInterface):
 
             Arguments:
                 cpm_expr (NestedBoolExprLike): CPMpy expression, or list thereof
-                auxiliary (bool): if True, the variables of `cpm_expr` are not registered as user variables. Solver interfaces use it for the constraints they create themselves.
+                user_vars (bool): whether the variables of `cpm_expr` are user variables (default: True).
+                    Internal: solver interfaces set it to False for the constraints they create themselves.
 
             Returns:
                 self
         """
         # add new user vars to the set
-        if not auxiliary:
+        if user_vars:
             get_variables(cpm_expr, collect=self.user_vars)
 
         # transform and post the constraints

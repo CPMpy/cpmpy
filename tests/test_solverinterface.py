@@ -127,7 +127,7 @@ def test_user_vars_without_auxiliaries(solver, case):
 
 def test_internal_constraints_are_auxiliary():
     """
-    Solver interfaces post the constraints they create themselves with `self.add(..., auxiliary=True)`,
+    Solver interfaces post the constraints they create themselves with `self.add(..., user_vars=False)`,
     so that their variables do not become user variables. Checked statically, as not every solver runs in CI.
     """
     user_level_adds = {  # `self.add()` calls that only post expressions over variables that already are user variables
@@ -146,9 +146,11 @@ def test_internal_constraints_are_auxiliary():
             for node in ast.walk(method):
                 if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "add"
                         and isinstance(node.func.value, ast.Name) and node.func.value.id == "self"
-                        and not any(kw.arg == "auxiliary" for kw in node.keywords) and name not in user_level_adds):
+                        and not any(kw.arg == "user_vars" and isinstance(kw.value, ast.Constant) and kw.value.value is False
+                                    for kw in node.keywords)
+                        and name not in user_level_adds):
                     offending.append(name)
-    assert len(offending) == 0, f"post constraints the solver interface creates itself with `auxiliary=True`: {offending}"
+    assert len(offending) == 0, f"post constraints the solver interface creates itself with `user_vars=False`: {offending}"
 
 
 @pytest.mark.usefixtures("solver")

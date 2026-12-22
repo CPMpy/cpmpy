@@ -190,7 +190,7 @@ class CPM_gurobi(SolverInterface):
 
         # edge case, empty model, ensure the solver has something to solve
         if not len(self._varmap):  # no variables at all, not even auxiliary ones
-            self.add(intvar(1, 1) == 1, auxiliary=True)
+            self.add(intvar(1, 1) == 1, user_vars=False)
 
         # set time limit
         if time_limit is not None:
@@ -334,7 +334,7 @@ class CPM_gurobi(SolverInterface):
             obj, flat_cons = flatten_objective(obj, csemap=self._csemap)
             obj = only_positive_bv_wsum(obj)  # remove negboolviews
 
-            self.add(safe_cons + decomp_cons + flat_cons, auxiliary=True)
+            self.add(safe_cons + decomp_cons + flat_cons, user_vars=False)
 
             # make objective function or variable and post
             grb_obj = self._make_numexpr(obj)
@@ -411,7 +411,7 @@ class CPM_gurobi(SolverInterface):
         cpm_cons = only_positive_bv(cpm_cons, csemap=self._csemap)  # after linearization, rewrite ~bv into 1-bv
         return cpm_cons
 
-    def add(self, cpm_expr: NestedBoolExprLike, auxiliary: bool = False) -> "CPM_gurobi":
+    def add(self, cpm_expr: NestedBoolExprLike, user_vars: bool = True) -> "CPM_gurobi":
       """
             Eagerly add a constraint to the underlying solver.
 
@@ -426,7 +426,8 @@ class CPM_gurobi(SolverInterface):
 
             Arguments:
                 cpm_expr (NestedBoolExprLike): CPMpy expression, or list thereof
-                auxiliary (bool): if True, the variables of `cpm_expr` are not registered as user variables. Solver interfaces use it for the constraints they create themselves.
+                user_vars (bool): whether the variables of `cpm_expr` are user variables (default: True).
+                    Internal: solver interfaces set it to False for the constraints they create themselves.
 
             Returns:
                 self
@@ -434,7 +435,7 @@ class CPM_gurobi(SolverInterface):
       from gurobipy import GRB
 
       # add new user vars to the set
-      if not auxiliary:
+      if user_vars:
         get_variables(cpm_expr, collect=self.user_vars)
 
       # transform and post the constraints
@@ -690,7 +691,7 @@ class CPM_gurobi(SolverInterface):
 
         # edge case, empty model, ensure the solver has something to solve
         if not len(self._varmap):  # no variables at all, not even auxiliary ones
-            self.add(intvar(1, 1) == 1, auxiliary=True)
+            self.add(intvar(1, 1) == 1, user_vars=False)
 
         if time_limit is not None:
             self.grb_model.setParam("TimeLimit", time_limit)

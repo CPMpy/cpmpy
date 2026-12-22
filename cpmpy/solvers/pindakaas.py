@@ -288,7 +288,7 @@ class CPM_pindakaas(SolverInterface):
         cpm_cons = int2bool(cpm_cons, self.ivarmap, encoding=self.encoding, csemap=self._csemap)
         return cpm_cons
 
-    def add(self, cpm_expr: NestedBoolExprLike, auxiliary: bool = False) -> "CPM_pindakaas":
+    def add(self, cpm_expr: NestedBoolExprLike, user_vars: bool = True) -> "CPM_pindakaas":
         """
             Eagerly add a constraint to the underlying solver.
 
@@ -303,7 +303,8 @@ class CPM_pindakaas(SolverInterface):
 
             Arguments:
                 cpm_expr (NestedBoolExprLike): CPMpy expression, or list thereof
-                auxiliary (bool): if True, the variables of `cpm_expr` are not registered as user variables. Solver interfaces use it for the constraints they create themselves.
+                user_vars (bool): whether the variables of `cpm_expr` are user variables (default: True).
+                    Internal: solver interfaces set it to False for the constraints they create themselves.
 
             Returns:
                 self
@@ -314,7 +315,7 @@ class CPM_pindakaas(SolverInterface):
             return self
 
         # add new user vars to the set
-        if not auxiliary:
+        if user_vars:
             get_variables(cpm_expr, collect=self.user_vars)
 
         # transform and post the constraints

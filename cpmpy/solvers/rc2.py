@@ -218,7 +218,7 @@ class CPM_rc2(CPM_pysat):
             supported=self.supported_global_constraints,
             supported_reified=self.supported_reified_global_constraints,
         )
-        self.add(extra_cons, auxiliary=True)
+        self.add(extra_cons, user_vars=False)
         return weights, xs, const
 
 

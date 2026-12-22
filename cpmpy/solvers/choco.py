@@ -393,7 +393,7 @@ class CPM_choco(SolverInterface):
         # make objective function non-nested
         obj_var, obj_cons = get_or_make_var(obj) # do not pass csemap here, we will still transform obj_var == obj...
 
-        self.add(safe_cons + decomp_cons + obj_cons, auxiliary=True)
+        self.add(safe_cons + decomp_cons + obj_cons, user_vars=False)
 
         self.obj = obj_var
         self.minimize_obj = minimize  # Choco has as default to maximize
@@ -449,7 +449,7 @@ class CPM_choco(SolverInterface):
 
         return cpm_cons
 
-    def add(self, cpm_expr: NestedBoolExprLike, auxiliary: bool = False) -> "CPM_choco":
+    def add(self, cpm_expr: NestedBoolExprLike, user_vars: bool = True) -> "CPM_choco":
         """
             Eagerly add a constraint to the underlying solver.
 
@@ -464,13 +464,14 @@ class CPM_choco(SolverInterface):
 
             Arguments:
                 cpm_expr (NestedBoolExprLike): CPMpy expression, or list thereof
-                auxiliary (bool): if True, the variables of `cpm_expr` are not registered as user variables. Solver interfaces use it for the constraints they create themselves.
+                user_vars (bool): whether the variables of `cpm_expr` are user variables (default: True).
+                    Internal: solver interfaces set it to False for the constraints they create themselves.
 
             Returns:
                 self
         """
         # add new user vars to the set
-        if not auxiliary:
+        if user_vars:
             get_variables(cpm_expr, collect=self.user_vars)
         # ensure all vars are known to solver
 
