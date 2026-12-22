@@ -604,7 +604,7 @@ class Division(GlobalFunction):
                                           + "\n Use argval(expr) to get the value of expr with relational "
                                             "semantics.")
 
-    def get_bounds(self) -> tuple[int,int]:
+    def get_bounds(self) -> tuple[int, int]:
         """
         Returns the bounds of the Division global function
 
@@ -705,7 +705,7 @@ class Modulo(GlobalFunction):
                                           + "\n Use argval(expr) to get the value of expr with relational "
                                             "semantics.")
 
-    def get_bounds(self) -> tuple[int,int]:
+    def get_bounds(self) -> tuple[int, int]:
         """
         Returns the bounds of the Modulo global function
 
@@ -771,7 +771,7 @@ class Power(GlobalFunction):
         """
         base, exp = self.args
         if exp == 0:
-            return intvar(1,1), [] # need to return Expression
+            return intvar(1, 1), []  # need to return Expression
 
         _pow = base
         for _ in range(1,exp):
@@ -851,7 +851,7 @@ class Element(GlobalFunction):
         else:
             nd_arr = cpm_array(arr)
 
-        super().__init__("element", (nd_arr, idx)) # most likely already an NDVarArray
+        super().__init__("element", (nd_arr, idx))  # most likely already an NDVarArray
 
     @property
     def args(self) -> tuple[NDVarArray, Expression]:
@@ -977,7 +977,7 @@ class NDElement(GlobalFunction):
         super().__init__("nd_element", (nd_array, *tuple(indices)))
 
     @property
-    def args(self) -> tuple[Any, ...]: # (NDVarArray, *indices), which `tuple[NDVarArray, *tuple[Expression, ...]]` only expresses on Python 3.11+
+    def args(self) -> tuple[Any, ...]:  # (NDVarArray, *indices), which `tuple[NDVarArray, *tuple[Expression, ...]]` only expresses on Python 3.11+
         """ READ-ONLY, well-typed argument of this global function"""
         return self._args
 
@@ -1162,7 +1162,7 @@ class Among(GlobalFunction):
         if isinstance(arr, np.ndarray):
             arr = list(arr.flat)  # flatten multi-dimensional arrays
         arr_lst = list(npint2int(arr))
-        vals_lst = list(np.asarray(vals).tolist()) # converts np ints to python ints
+        vals_lst = list(np.asarray(vals).tolist())  # converts np ints to python ints
         super().__init__("among", (arr_lst, vals_lst))
 
     @property
@@ -1193,7 +1193,7 @@ class Among(GlobalFunction):
         if varr is None:
             return None
 
-        vals_set = frozenset(vals) # faster lookups below
+        vals_set = frozenset(vals)  # faster lookups below
         return sum(var_val in vals_set for var_val in varr)
 
     def get_bounds(self) -> tuple[int, int]:
@@ -1297,7 +1297,7 @@ class NValueExcept(GlobalFunction):
         if isinstance(arr, np.ndarray):
             arr = list(arr.flat)  # flatten multi-dimensional arrays
         arr_lst = list(npint2int(arr))
-        super().__init__("nvalue_except", (arr_lst, int(n))) # make sure no np integer
+        super().__init__("nvalue_except", (arr_lst, int(n)))  # make sure no np integer
 
     @property
     def args(self) -> tuple[list[int|Expression], int]:
