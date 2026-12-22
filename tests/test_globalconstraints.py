@@ -1026,6 +1026,14 @@ class TestGlobal:
         assert cp.Model(mdd).solveAll() == 1
         assert cp.Model(~mdd).solveAll() == 3
 
+    def test_mdd_expression_arg(self):
+        x, y = cp.intvar(0, 1, shape=2, name=["x", "y"])
+        # MDD accepting exactly [1,0], over an expression
+        mdd = cp.MDD([x + 1, y], transitions=[('A', 1, 'B'),
+                                              ('B', 0, 'C')])
+        assert cp.Model(mdd).solveAll() == 1
+        assert cp.Model(~mdd).solveAll() == 3
+
 
     def test_minimum(self):
         iv = cp.intvar(-8, 8, 3)
