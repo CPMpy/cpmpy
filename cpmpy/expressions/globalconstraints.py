@@ -147,7 +147,7 @@ import numpy as np
 import cpmpy as cp
 
 from ..exceptions import TypeError
-from .core import Expression, BoolVal, ExprLike, BoolExprLike, ListLike
+from .core import Expression, BoolVal, ExprLike, BoolExprLike, ListLike, format_arg
 from .variables import cpm_array, intvar, boolvar, _BoolVarImpl, NDVarArray, _NumVarImpl
 from .utils import all_pairs, is_bool, STAR, get_bounds, argvals, is_any_list, flatlist, is_num, is_int, is_boolexpr, implies, argval, is_true_cst, is_false_cst
 
@@ -533,6 +533,9 @@ class CircuitArcs(GlobalConstraint):
                 raise TypeError(f"CircuitArcs source must be int or string, got {src}")
             if isinstance(dst, (bool, np.bool_)) or not isinstance(dst, (str, int)):
                 raise TypeError(f"CircuitArcs destination must be int or string, got {dst}")
+            # normalize to Python natives
+            src = src.item() if isinstance(src, np.generic) else src
+            dst = dst.item() if isinstance(dst, np.generic) else dst
             if (src, dst) in seen_arcs:
                 raise ValueError(f"CircuitArcs does not support parallel edges, got {(src, dst)}")
             seen_arcs.add((src, dst))
@@ -700,8 +703,10 @@ class CircuitArcs(GlobalConstraint):
 
         return True
 
-    def __repr__(self) -> str:
-        shown = ",".join(f"({i},{j},{lit})" for i, j, lit in zip(self.tails, self.heads, self.args))
+    def _format(self, canonical: bool) -> str:
+        # tolist() converts the numpy node ids to Python ints/strs
+        shown = ", ".join(f"({format_arg(i, canonical)}, {format_arg(j, canonical)}, {format_arg(lit, canonical)})"
+                          for i, j, lit in zip(self.tails.tolist(), self.heads.tolist(), self.args))
         return f"{self.name}([{shown}])"
 
 
@@ -792,6 +797,12 @@ class Table(GlobalConstraint):
 
         # args: tuple[ListLike[Expression], np.ndarray]
         super().__init__("table", (array, table), has_subexpr=has_subexpr)
+
+    def _format(self, canonical: bool) -> str:
+        # we know the table is a 2D numpy array of ints (see constructor), tolist() converts to Python ints in C
+        table_str = repr(self.args[1].tolist()) if canonical else str(self.args[1].tolist())
+        array_str = format_arg(self.args[0], canonical)
+        return "{}({}, {})".format(self.name, array_str, table_str)
 
     @property
     def args(self) -> tuple[ListLike[Expression], np.ndarray]:
@@ -1028,6 +1039,12 @@ class NegativeTable(GlobalConstraint):
         # args: tuple[ListLike[Expression], np.ndarray]
         super().__init__("negative_table", (array, table), has_subexpr=has_subexpr)
 
+    def _format(self, canonical: bool) -> str:
+        # we know the table is a 2D numpy array of ints (see constructor), tolist() converts to Python ints in C
+        table_str = repr(self.args[1].tolist()) if canonical else str(self.args[1].tolist())
+        array_str = format_arg(self.args[0], canonical)
+        return "{}({}, {})".format(self.name, array_str, table_str)
+
     @property
     def args(self) -> tuple[ListLike[Expression], np.ndarray]:
         """ READ-ONLY, the well-tuped arguments of this global constraint
@@ -1096,18 +1113,27 @@ class Regular(GlobalConstraint):
         if len(transitions) == 0:
             raise ValueError("Regular constraint must be given at least one transition")
         _node_type = type(transitions[0][0])
+
+        trans_lst: list[tuple[int|str, int, int|str]] = []
         for s,v,e in transitions:
             if not isinstance(s, _node_type) or not isinstance(e, _node_type) or not isinstance(v, int):
                 raise TypeError(f"The second argument of a regular constraint should be a list of transitions ({_node_type}, int, {_node_type})")
+            # normalize to Python natives
+            src = s.item() if isinstance(s, np.generic) else s
+            dst = e.item() if isinstance(e, np.generic) else e
+            trans_lst.append((src, v, dst))
         if not isinstance(start, _node_type):
             raise TypeError("The third argument of a regular constraint should be a node id")
         if not (is_any_list(accepting) and all(isinstance(e, _node_type) for e in accepting)):
             raise TypeError("The fourth argument of a regular constraint should be a list of node ids")
-        super().__init__("regular", (list(array), list(transitions), start, list(accepting)))
+
+        start = start.item() if isinstance(start, np.generic) else start
+        accepting = [e.item() if isinstance(e, np.generic) else e for e in accepting]
+        super().__init__("regular", (list(array), trans_lst, start, accepting))
 
         node_set = set()
         self.trans_dict = {}
-        for s, v, e in transitions:
+        for s, v, e in trans_lst:
             node_set.update([s,e])
             self.trans_dict[(s, v)] = e
         # The start and accepting nodes need an id, even if they do not appear in any transition
@@ -1116,6 +1142,13 @@ class Regular(GlobalConstraint):
         self.nodes = sorted(node_set)
         # normalize node_ids to be 0..n-1, allows for smaller domains
         self.node_map = {n: i for i, n in enumerate(self.nodes)}
+
+    def _format(self, canonical: bool) -> str:
+        # we know the transitions and accepting nodes are lists of Python constants (see constructor)
+        array, transitions, start, accepting = self.args
+        transitions_str = repr(transitions) if canonical else str(transitions)
+        accepting_str = repr(accepting) if canonical else str(accepting)
+        return "{}({}, {}, {}, {})".format(self.name, format_arg(array, canonical), transitions_str, format_arg(start, canonical), accepting_str)
 
     def decompose_positive(self) -> tuple[list[Expression], list[Expression]]:
         return self.decompose(complete=False)
@@ -1342,15 +1375,22 @@ class MDD(GlobalConstraint):
             raise TypeError("The first argument of an MDD constraint should only contain variables/expressions")
 
         _node_type = type(transitions[0][0])
+
+        trans_lst: list[tuple[int|str, int, int|str]] = []
         for id1, v, id2 in transitions:
             if not isinstance(id1, _node_type) or not isinstance(v, int) or not isinstance(id2, _node_type):
                 raise TypeError(
                     f"The second argument of an MDD constraint should be a list of transitions ({_node_type}, int, {_node_type})")
+            # normalize to Python natives
+            py_src = id1.item() if isinstance(id1, np.generic) else id1
+            py_dst = id2.item() if isinstance(id2, np.generic) else id2
+            trans_lst.append((py_src, v, py_dst))
 
+        start = start.item() if isinstance(start, np.generic) else start
         super().__init__("mdd", (array,))
-        self.root_node = transitions[0][0] if start is None else start
+        self.root_node = trans_lst[0][0] if start is None else start
         self.mapping: dict[int | str, dict[int, int | str]] = defaultdict(dict)  # mapping from source node and transition value to destination node
-        for id1, v, id2 in transitions:
+        for id1, v, id2 in trans_lst:
             self.mapping[id1][v] = id2
 
         self.levels : dict[int | str, int] = {self.root_node: 0}
@@ -1569,10 +1609,12 @@ class MDD(GlobalConstraint):
                 return False
         return True # can only have reached end node
 
-    def __repr__(self) -> str:
+    def _format(self, canonical: bool) -> str:
         "Print the MDD and the internally stored table"
-        table = [[id1, v, id2] for id1, edges in self.mapping.items() for v, id2 in edges.items()]
-        return f"MDD({self.args[0]}, {table}, {self.root_node})"
+        # no need to recurse on table, it only contains constants
+        table = [(id1, v, id2) for id1, edges in self.mapping.items() for v, id2 in edges.items()]
+        table_str = repr(table) if canonical else str(table)
+        return f"MDD({format_arg(self.args[0], canonical)}, {table_str}, {format_arg(self.root_node, canonical)})"
 
 
 # syntax of the form 'if b then x == 9 else x == 0' is not supported (no override possible)
@@ -1624,9 +1666,9 @@ class IfThenElse(GlobalConstraint):
         return [condition.implies(if_true), 
                 recurse_negation(condition).implies(if_false)], []
 
-    def __repr__(self) -> str:
+    def _format(self, canonical: bool) -> str:
         condition, if_true, if_false = self.args
-        return "If {} Then {} Else {}".format(condition, if_true, if_false)
+        return "If {} Then {} Else {}".format(format_arg(condition, canonical), format_arg(if_true, canonical), format_arg(if_false, canonical))
 
 
 
@@ -1691,9 +1733,9 @@ class InDomain(GlobalConstraint):
             return None
         return bool(np.any(arr == exprval))
 
-    def __repr__(self) -> str:
+    def _format(self, canonical: bool) -> str:
         expr, arr = self.args
-        return "{} in {}".format(expr, arr)
+        return "{} in {}".format(format_arg(expr, canonical), format_arg(arr, canonical))
 
     def negate(self) -> Expression:
         expr, arr = self.args
@@ -1773,10 +1815,11 @@ class Xor(GlobalConstraint):
             return None
         return sum(arrvals) % 2 == 1
 
-    def __repr__(self) -> str:
+    def _format(self, canonical: bool) -> str:
         if len(self.args) == 2:
-            return "{} xor {}".format(*self.args)
-        return "xor({})".format(self.args)
+            return "{} xor {}".format(format_arg(self.args[0], canonical), format_arg(self.args[1], canonical))
+        inner = ", ".join(format_arg(a, canonical) for a in self.args)
+        return f"xor({inner})"
 
     def negate(self) -> Expression:
         from cpmpy.transformations.negation import recurse_negation

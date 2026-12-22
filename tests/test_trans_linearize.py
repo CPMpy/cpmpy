@@ -313,12 +313,12 @@ class TestConstRhs:
 
         cons = [cp.max([a,b,c]) <= rhs]
         cons = linearize_constraint(cons, supported={"max"})[0]
-        assert "(max(a,b,c)) <= (r)" == str(cons)
+        assert "(max(a, b, c)) <= (r)" == str(cons)
 
         cons = [cp.AllDifferent([a,b,c])]
         print(linearize_constraint(cons, supported={"alldifferent"}))
         cons = linearize_constraint(cons, supported={"alldifferent"})[0]
-        assert "alldifferent(a,b,c)" == str(cons)
+        assert "alldifferent(a, b, c)" == str(cons)
 
 
 class TestVarsLhs:
@@ -422,11 +422,11 @@ class TestVarsLhs:
 
         cons = [cp.max([a,b,c,5]) <= rhs]
         cons = linearize_constraint(cons, supported={"max"})[0]
-        assert "(max(a,b,c,5)) <= (r)" == str(cons)
+        assert "(max(a, b, c, 5)) <= (r)" == str(cons)
 
         cons = [cp.AllDifferent([a, b, c])]
         cons = linearize_constraint(cons, supported={"alldifferent"})[0]
-        assert "alldifferent(a,b,c)" == str(cons)
+        assert "alldifferent(a, b, c)" == str(cons)
 
 class TesttestCanonical_comparison:
     def setup_method(self):
@@ -487,11 +487,11 @@ class TesttestCanonical_comparison:
 
         cons = [cp.max([a,b,c,5]) <= rhs]
         cons = canonical_comparison(cons)[0]
-        assert "(max(a,b,c,5)) <= (r)" == str(cons)
+        assert "(max(a, b, c, 5)) <= (r)" == str(cons)
 
         cons = [cp.AllDifferent([a, b, c])]
         cons = canonical_comparison(cons)[0]
-        assert "alldifferent(a,b,c)" == str(cons)
+        assert "alldifferent(a, b, c)" == str(cons)
 
     def test_only_positive_coefficients(self):
         a, b, c = [cp.boolvar(name=n) for n in "abc"]
@@ -602,12 +602,12 @@ class TesttestOnlyPositiveBv:
         flat_obj, flat_cons = flatten_objective(expr)
         # self.assertEqual(str(expr.args), "(max((~a) * (b), (a) * (~b)))")
         obj = only_positive_bv_wsum(flat_obj)
-        assert str((obj, flat_cons)) == "(IV7, [(max(IV5,IV6)) == (IV7), ((~a) * (b)) == (IV5), ((a) * (~b)) == (IV6)])"
+        assert str((obj, flat_cons)) == "(IV7, [(max(IV5, IV6)) == (IV7), ((~a) * (b)) == (IV5), ((a) * (~b)) == (IV6)])"
         
     def test_only_flat_positive_bv_max(self):
         a, b, c = [cp.boolvar(name=n) for n in "abc"]
         obj = only_positive_bv(linearize_constraint([cp.max(~a,b) >= c], supported={"sum", "wsum", "max"}))
-        assert str(obj) == "[(max(BV3,b)) >= (c), (BV3) + (a) == 1]"
+        assert str(obj) == "[(max(BV3, b)) >= (c), (BV3) + (a) == 1]"
 
 
 class TestLinearizeReifiedVariablesThreshold:

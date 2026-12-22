@@ -120,7 +120,8 @@ class Expression(object):
     - :func:`~cpmpy.expressions.core.Expression.is_bool`:               whether its return type is Boolean
     - :func:`~cpmpy.expressions.core.Expression.value`:                 the value of the expression, default None
     - :func:`implies(x) <cpmpy.expressions.core.Expression.implies>`:   logical implication of this expression towards `x`
-    - :func:`~cpmpy.expressions.core.Expression.__repr__`:              for pretty printing the expression
+    - :func:`~cpmpy.expressions.core.Expression.__repr__`:              canonical string representation of the expression
+    - :meth:`~cpmpy.expressions.core.Expression.__str__`:               human-readable string representation of the expression, returns description if set.
     - :meth:`~cpmpy.expressions.core.Expression.set_description`:      optional custom :meth:`__str__` text (class default ``_description`` is ``None``; set on the instance when used)
     - any ``__op__`` python operator overloading
     """
@@ -169,25 +170,23 @@ class Expression(object):
         self._description = Description(txt, override_print, full_print)
 
     def __str__(self) -> str:
+        """subclasses should override _format, not __repr__ or __str__"""
         d = self._description
-        if d is None or not d.override_print:
-            return self.__repr__()
-        out = d.text
-        if d.full_print:
-            out += " -- " + self.__repr__()
-        return out
-
+        if d is not None and d.override_print:
+            out = d.text
+            if d.full_print:
+                out += " -- " + repr(self)
+            return out
+        return self._format(canonical=False)
 
     def __repr__(self) -> str:
-        strargs = []
-        for arg in self.args:
-            if isinstance(arg, np.ndarray):
-                # flatten
-                strarg = ",".join(map(str, arg.flat))
-                strargs.append(f"[{strarg}]")
-            else:
-                strargs.append(f"{arg}")
-        return "{}({})".format(self.name, ",".join(strargs))
+        """subclasses should override _format, not __repr__ or __str__"""
+        return self._format(canonical=True)
+
+    def _format(self, canonical: bool) -> str:
+        """Format the expression as a string, subclasses can override this method to provide a custom format."""
+        parts = [format_arg(arg, canonical) for arg in self.args]
+        return "{}({})".format(self.name, ", ".join(parts))
 
     def __hash__(self) -> int:
         return hash(self.__repr__())
@@ -552,6 +551,7 @@ class Expression(object):
                          "Do not use an expression as argument in an `if` statement and use cpmpy.any, cpmpy.max instead of python builtins\n"
                          "If you think this is an error, please report on github")
 
+
 class BoolVal(Expression):
     """
         Wrapper for python or numpy BoolVals
@@ -694,11 +694,13 @@ class Comparison(Expression):
         assert (name in Comparison.allowed), f"Symbol {name} not allowed"
         super().__init__(name, (left, right))
 
-    def __repr__(self) -> str:
-        if all(isinstance(x, Expression) for x in self.args):
-            return "({}) {} ({})".format(self.args[0], self.name, self.args[1]) 
-        # if not: prettier printing without braces
-        return "{} {} {}".format(self.args[0], self.name, self.args[1]) 
+    def _format(self, canonical: bool) -> str:
+        lhs, rhs = self.args
+        left, right = format_arg(lhs, canonical), format_arg(rhs, canonical)
+        if isinstance(lhs, Expression) and isinstance(rhs, Expression):
+            return f"({left}) {self.name} ({right})"
+        # one side is a constant: prettier printing without braces
+        return f"{left} {self.name} {right}"
     
     def __bool__(self) -> bool:
         # will be called when comparing elements in a container, but always with `==`
@@ -812,26 +814,28 @@ class Operator(Expression):
         """
         return Operator.allowed[self.name][1]
 
-    def __repr__(self) -> str:
-
+    def _format(self, canonical: bool) -> str:
         # special cases
         if self.name == '-': # unary -
-            return "-({})".format(self.args[0])
+            return "-({})".format(format_arg(self.args[0], canonical))
 
         # weighted sum
         if self.name == 'wsum':
-            return f"sum({self.args[0]} * {self.args[1]})"
+            # we know the first arg is a list of Python constants (see constructor)
+            weight_str = repr(self.args[0]) if canonical else str(self.args[0])
+            expr_str = format_arg(self.args[1], canonical)
+            return "sum({} * {})".format(weight_str, expr_str)
 
         if len(self.args) == 1:
-            return "{}({})".format(self.name, self.args[0])  # tuple of size 1 omitted in print
+            return "{}({})".format(self.name, format_arg(self.args[0], canonical))  # tuple of size 1 omitted in print
         elif len(self.args) == 2:  # infix printing of two arguments
             printname = Operator.printmap.get(self.name, self.name) # default to self.name if not in printmap
             arg0, arg1 = self.args
-            str_arg0 = f"({arg0})" if isinstance(arg0, Expression) else str(arg0)
-            str_arg1 = f"({arg1})" if isinstance(arg1, Expression) else str(arg1)
+            str_arg0 = f"({format_arg(arg0, canonical)})" if isinstance(arg0, Expression) else format_arg(arg0, canonical)
+            str_arg1 = f"({format_arg(arg1, canonical)})" if isinstance(arg1, Expression) else format_arg(arg1, canonical)
             return f"{str_arg0} {printname} {str_arg1}"
-        else:  # n-ary
-            return "{}{}".format(self.name, self.args)  # args is a tuple, will be in ()
+        else:  # n-ary; format the args as a comma-separated list
+            return super()._format(canonical)
 
     def value(self) -> Optional[int]:
         """
@@ -941,3 +945,27 @@ class Description:
     text: str
     override_print: bool = True
     full_print: bool = False
+
+
+# implemented here instead of in utils.py to avoid circular import, 
+#   and to avoid looking up `Expression` on every call (small efficiency gain)
+def format_arg(arg: Any, canonical: bool) -> str:
+    """
+    Format any argument of an expression to a string.
+
+    Arguments:
+        arg (Any): the argument to format: an Expression, a constant, or a (nested) list/tuple/numpy array of those
+        canonical (bool): whether to use the canonical representation (``repr``) or the human-readable one (``str``)
+
+    Returns:
+        str: the string representation of the argument
+    """
+    if isinstance(arg, Expression):
+        return repr(arg) if canonical else str(arg)
+    if isinstance(arg, np.ndarray):
+        arg = arg.tolist() # (nested) Python lists with Python int/bools
+    if isinstance(arg, (list, tuple)):
+        return "[" + ", ".join([format_arg(a, canonical) for a in arg]) + "]"
+    if isinstance(arg, np.generic):
+        arg = arg.item()
+    return repr(arg) if canonical else str(arg)

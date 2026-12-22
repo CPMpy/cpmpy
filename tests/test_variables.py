@@ -23,6 +23,29 @@ class TestSolvers:
             assert bv.shape == (i,), "Shape should be equal size"
             assert isinstance(bv, NDVarArray), f"Instance not {NDVarArray} got {type(bv)}"
 
+    def test_negboolview_rename(self):
+        # the viewed variable can be renamed after the view is created (e.g., in int2bool)
+        bv = cp.boolvar(name="bv")
+        nbv = ~bv
+        bv.name = "renamed"
+        assert repr(nbv) == "~renamed"
+        assert str(nbv) == "~renamed"
+        assert str(nbv | bv) == "(~renamed) or (renamed)"
+        assert hash(nbv) == hash(~bv)
+        assert nbv in {~bv}
+        assert ~bv in {nbv}
+
+    def test_negboolview_description(self):
+        bv = cp.boolvar(name="bv")
+        bv.set_description("the choice")
+        assert str(~bv) == "~the choice"
+        assert repr(~bv) == "~bv"
+
+        nbv = ~bv
+        nbv.set_description("not the choice")
+        assert str(nbv) == "not the choice"
+        assert repr(nbv) == "~bv"
+
     def test_zero_intvar(self):
         with pytest.raises(NullShapeError):
             iv = cp.intvar(0, 1, 0)
