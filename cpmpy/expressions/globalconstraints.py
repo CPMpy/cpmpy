@@ -533,6 +533,9 @@ class CircuitArcs(GlobalConstraint):
                 raise TypeError(f"CircuitArcs source must be int or string, got {src}")
             if isinstance(dst, (bool, np.bool_)) or not isinstance(dst, (str, int)):
                 raise TypeError(f"CircuitArcs destination must be int or string, got {dst}")
+            # normalize to Python natives
+            src = src.item() if isinstance(src, np.generic) else src
+            dst = dst.item() if isinstance(dst, np.generic) else dst
             if (src, dst) in seen_arcs:
                 raise ValueError(f"CircuitArcs does not support parallel edges, got {(src, dst)}")
             seen_arcs.add((src, dst))
@@ -1110,20 +1113,27 @@ class Regular(GlobalConstraint):
         if len(transitions) == 0:
             raise ValueError("Regular constraint must be given at least one transition")
         _node_type = type(transitions[0][0])
+
+        trans_lst: list[tuple[int|str, int, int|str]] = []
         for s,v,e in transitions:
             if not isinstance(s, _node_type) or not isinstance(e, _node_type) or not isinstance(v, int):
                 raise TypeError(f"The second argument of a regular constraint should be a list of transitions ({_node_type}, int, {_node_type})")
+            # normalize to Python natives
+            src = s.item() if isinstance(s, np.generic) else s
+            dst = e.item() if isinstance(e, np.generic) else e
+            trans_lst.append((src, v, dst))
         if not isinstance(start, _node_type):
             raise TypeError("The third argument of a regular constraint should be a node id")
         if not (is_any_list(accepting) and all(isinstance(e, _node_type) for e in accepting)):
             raise TypeError("The fourth argument of a regular constraint should be a list of node ids")
-        # transitions as list of tuples, for canonical str/repr
-        trans_lst: list[tuple[int|str, int, int|str]] = [(s, v, e) for s, v, e in transitions]
-        super().__init__("regular", (list(array), trans_lst, start, list(accepting)))
+
+        start = start.item() if isinstance(start, np.generic) else start
+        accepting = [e.item() if isinstance(e, np.generic) else e for e in accepting]
+        super().__init__("regular", (list(array), trans_lst, start, accepting))
 
         node_set = set()
         self.trans_dict = {}
-        for s, v, e in transitions:
+        for s, v, e in trans_lst:
             node_set.update([s,e])
             self.trans_dict[(s, v)] = e
         # The start and accepting nodes need an id, even if they do not appear in any transition
@@ -1134,7 +1144,7 @@ class Regular(GlobalConstraint):
         self.node_map = {n: i for i, n in enumerate(self.nodes)}
 
     def _format(self, canonical: bool) -> str:
-        # we know the transitions and accepting nodes are lists of constants (see constructor)
+        # we know the transitions and accepting nodes are lists of Python constants (see constructor)
         array, transitions, start, accepting = self.args
         transitions_str = repr(transitions) if canonical else str(transitions)
         accepting_str = repr(accepting) if canonical else str(accepting)
@@ -1365,15 +1375,22 @@ class MDD(GlobalConstraint):
             raise TypeError("The first argument of an MDD constraint should only contain variables/expressions")
 
         _node_type = type(transitions[0][0])
+
+        trans_lst: list[tuple[int|str, int, int|str]] = []
         for id1, v, id2 in transitions:
             if not isinstance(id1, _node_type) or not isinstance(v, int) or not isinstance(id2, _node_type):
                 raise TypeError(
                     f"The second argument of an MDD constraint should be a list of transitions ({_node_type}, int, {_node_type})")
+            # normalize to Python natives
+            py_src = id1.item() if isinstance(id1, np.generic) else id1
+            py_dst = id2.item() if isinstance(id2, np.generic) else id2
+            trans_lst.append((py_src, v, py_dst))
 
+        start = start.item() if isinstance(start, np.generic) else start
         super().__init__("mdd", (array,))
-        self.root_node = transitions[0][0] if start is None else start
+        self.root_node = trans_lst[0][0] if start is None else start
         self.mapping: dict[int | str, dict[int, int | str]] = defaultdict(dict)  # mapping from source node and transition value to destination node
-        for id1, v, id2 in transitions:
+        for id1, v, id2 in trans_lst:
             self.mapping[id1][v] = id2
 
         self.levels : dict[int | str, int] = {self.root_node: 0}

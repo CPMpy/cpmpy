@@ -1076,6 +1076,14 @@ class TestStrRepr:
     def test_numpy_and_python_constants_share_repr(self):
         x = cp.intvar(0, 5, shape=3, name="x")
         idx = cp.intvar(0, 2, name="i")
+        table = [[0, 1, 2], [1, 2, 0]]
+        transitions = [("A", 0, "A"), ("A", 1, "B"), ("B", 0, "C"), ("C", 0, "C")]
+        np_transitions = [(np.str_(s), v, np.str_(e)) for s, v, e in transitions]
+        mdd_transitions = [("r", 0, "a"), ("r", 1, "a"), ("a", 0, "b"), ("b", 1, "t")]
+        np_mdd_transitions = [(np.str_(s), v, np.str_(e)) for s, v, e in mdd_transitions]
+        b = cp.boolvar(shape=3, name="b")
+        arcs = [("a", "b", b[0]), ("b", "c", b[1]), ("c", "a", b[2])]
+        np_arcs = [(np.str_(s), np.str_(e), lit) for s, e, lit in arcs]
         same = [
             (x[0] >= np.int64(2), x[0] >= 2),
             (x[0] + np.int64(2), x[0] + 2),
@@ -1087,6 +1095,14 @@ class TestStrRepr:
             (cp.InDomain(x[0], np.array([1, 2])), cp.InDomain(x[0], [1, 2])),
             (cp.Element(np.array([1, 2, 3]), idx), cp.Element([1, 2, 3], idx)),
             (x[0] == np.bool_(True), x[0] == True),
+            (cp.Table(x, np.array(table)), cp.Table(x, table)),
+            (cp.NegativeTable(x, np.array(table)), cp.NegativeTable(x, table)),
+            (cp.Regular(list(x), transitions, "A", np.array(["C"])), cp.Regular(list(x), transitions, "A", ["C"])),
+            (cp.Regular(list(x), np_transitions, np.str_("A"), np.array(["C"])), cp.Regular(list(x), transitions, "A", ["C"])),
+            (cp.MDD(x, np_mdd_transitions), cp.MDD(x, mdd_transitions)),
+            (cp.MDD(x, np_mdd_transitions, start=np.str_("r")), cp.MDD(x, mdd_transitions, start="r")),
+            (cp.CircuitArcs(np_arcs), cp.CircuitArcs(arcs)),
+            (cp.CircuitArcs(np.array(arcs, dtype=object)), cp.CircuitArcs(arcs)),
         ]
         for left, right in same:
             assert repr(left) == repr(right)
