@@ -1093,8 +1093,8 @@ class Count(GlobalFunction):
         if is_any_list(val):
             raise TypeError(f"Count(arr, val) takes a numeric expression as second argument, not a list: {val}")
         arr_lst: list[int|Expression]
-        if isinstance(arr, np.ndarray):  # flatten; tolist() makes python ints of a numeric array
-            arr_lst = arr.ravel().tolist() if arr.dtype != object else list(npint2int(arr.flat))
+        if isinstance(arr, np.ndarray):  # flatten; tolist() makes python ints of an int array
+            arr_lst = arr.ravel().tolist() if arr.dtype.kind in "iu" else list(npint2int(arr.flat))
         else:
             arr_lst = list(npint2int(arr))
         val, = npint2int((val,))
@@ -1162,8 +1162,8 @@ class Among(GlobalFunction):
         if any(isinstance(val, Expression) for val in vals):
             raise TypeError(f"Among takes a set of integer values as input, not {vals}")
         arr_lst: list[int|Expression]
-        if isinstance(arr, np.ndarray):  # flatten; tolist() makes python ints of a numeric array
-            arr_lst = arr.ravel().tolist() if arr.dtype != object else list(npint2int(arr.flat))
+        if isinstance(arr, np.ndarray):  # flatten; tolist() makes python ints of an int array
+            arr_lst = arr.ravel().tolist() if arr.dtype.kind in "iu" else list(npint2int(arr.flat))
         else:
             arr_lst = list(npint2int(arr))
         vals_lst = list(np.asarray(vals).tolist())  # converts np ints to python ints
@@ -1227,8 +1227,8 @@ class NValue(GlobalFunction):
         if not is_any_list(arr):
             raise ValueError(f"NValue(arr) takes an array as input, not: {arr}")
         args: tuple[int|Expression, ...]
-        if isinstance(arr, np.ndarray):  # flatten; tolist() makes python ints of a numeric array
-            args = tuple(arr.ravel().tolist()) if arr.dtype != object else npint2int(arr.flat)
+        if isinstance(arr, np.ndarray):  # flatten; tolist() makes python ints of an int array
+            args = tuple(arr.ravel().tolist()) if arr.dtype.kind in "iu" else npint2int(arr.flat)
         else:
             args = npint2int(arr)
         super().__init__("nvalue", args)
@@ -1302,8 +1302,8 @@ class NValueExcept(GlobalFunction):
         if not is_num(n):
             raise ValueError(f"NValueExcept takes an integer as second argument, but got {n} of type {type(n)}")
         arr_lst: list[int|Expression]
-        if isinstance(arr, np.ndarray):  # flatten; tolist() makes python ints of a numeric array
-            arr_lst = arr.ravel().tolist() if arr.dtype != object else list(npint2int(arr.flat))
+        if isinstance(arr, np.ndarray):  # flatten; tolist() makes python ints of an int array
+            arr_lst = arr.ravel().tolist() if arr.dtype.kind in "iu" else list(npint2int(arr.flat))
         else:
             arr_lst = list(npint2int(arr))
         super().__init__("nvalue_except", (arr_lst, int(n)))  # make sure no np integer
