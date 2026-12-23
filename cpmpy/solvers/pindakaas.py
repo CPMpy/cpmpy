@@ -2,7 +2,7 @@
 """
 Interface to the Pindakaas solver's Python API.
 
-Pindakaas is an open-source Rust library for encoding propositional and pseudo-Boolean constraints to SAT, with support for incremental solving and assumptions.
+Pindakaas is an open-source Rust library for encoding propositional, pseudo-Boolean and integer constraints to SAT, with support for incremental solving and assumptions.
 
 Always use :func:`cp.SolverLookup.get("pindakaas") <cpmpy.solvers.utils.SolverLookup.get>` to instantiate the solver object.
 
@@ -39,7 +39,7 @@ Module details
 
 import time
 from datetime import timedelta
-from typing import Iterable, Optional, List, Any, Set
+from typing import Iterable, Optional, List, Any
 
 from ..exceptions import NotSupportedError
 from ..expressions.core import Expression, BoolVal, Comparison, NestedBoolExprLike
@@ -47,8 +47,7 @@ from ..expressions.utils import eval_comparison, is_int
 from ..expressions.variables import NegBoolView, _BoolVarImpl, _NumVarImpl
 from ..transformations.flatten_model import flatten_constraint
 from ..transformations.get_variables import get_variables
-from ..transformations.int2bool import _decide_encoding, _encode_int_var, int2bool, replace_int_user_vars
-from ..transformations.linearize import linearize_constraint, linearize_reified_variables, decompose_linear
+from ..transformations.linearize import linearize_constraint, decompose_linear
 from ..transformations.normalize import simplify_boolean, toplevel_list
 from ..transformations.negation import push_down_negation
 from ..transformations.reification import only_bv_reifies, only_implies
@@ -63,11 +62,12 @@ class CPM_pindakaas(SolverInterface):
     Creates the following attributes (see parent constructor for more):
 
     - ``pdk_solver``: The Pindakaas solver back-end which encodes and solves models through the SAT sub-solver
-    - ``ivarmap``: a mapping from integer variables to their encoding for `int2bool`
-    - ``encoding``: the encoding used for `int2bool`, choose from ("auto", "direct", "order", or "binary"). Set to "auto" but can be changed in the solver object.
     - `unsatisfiable`: if a constraint is found to be unsatisfiable during the encoding phase, this flag is set to `True` to prevent further encoding efforts
     - ``core``: if the problem is unsatisfiable, the unsatisfiable core, else `None`
 
+
+    Integer variables are passed to Pindakaas as native integer variables (``IntVar``), which Pindakaas encodes lazily
+    (using direct, order or binary encodings, depending on the constraints they appear in).
 
     Documentation of the solver's own Python API:
 
@@ -112,8 +112,6 @@ class CPM_pindakaas(SolverInterface):
         import pindakaas as pdk
 
         assert subsolver is None, "Pindakaas does not support any subsolvers for the moment"
-        self.ivarmap = dict()  # for the integer to boolean encoders
-        self.encoding = "auto"
         self.pdk_solver = pdk.solver.CaDiCaL()
         self.unsatisfiable = False  # `pindakaas` might determine unsat before solving
         self.core = None  # latest UNSAT core
@@ -122,33 +120,6 @@ class CPM_pindakaas(SolverInterface):
     @property
     def native_model(self):
         return self.pdk_solver
-
-    def _int2bool_user_vars(self) -> Set[_BoolVarImpl]:
-        """
-        Encode all integer user variables to Booleans and register them with the solver.
-
-        Ensures every user variable is known to the solver back-end: integer variables
-        are encoded via `int2bool` (their encoding constraints are posted and their
-        encoding Booleans registered), while Boolean variables are registered directly.
-
-        :return: a new set containing only the Boolean user variables (integer user
-            variables replaced by their encoding Booleans), so that e.g. `solveAll`
-            behaves consistently.
-        """
-
-        # ensure all vars are known to solver
-        for cpm_var in self.user_vars:
-            if isinstance(cpm_var, _NumVarImpl) and not cpm_var.is_bool():
-                if cpm_var.name not in self.ivarmap:
-                    _, cons = _encode_int_var(self.ivarmap, cpm_var, _decide_encoding(cpm_var, None, encoding=self.encoding))
-                    for cpm_expr in self.transform(cons):
-                        self._post_constraint(cpm_expr)
-                for bv in self.ivarmap[cpm_var.name].vars().flatten():
-                    self.solver_var(bv)
-            else:
-                self.solver_var(cpm_var)
-        # the user vars should have all and only Booleans (e.g. to ensure solveAll behaves consistently)
-        return replace_int_user_vars(self.user_vars, self.ivarmap)
 
     def solve(self, time_limit: Optional[float] = None, assumptions: Optional[Iterable[_BoolVarImpl]] = None):
         """
@@ -164,7 +135,9 @@ class CPM_pindakaas(SolverInterface):
         if time_limit is not None and time_limit <= 0:
             raise ValueError("Time limit must be positive")
 
-        self.user_vars = self._int2bool_user_vars()
+        # ensure all user variables are known to the solver (e.g. trivially true constraints are not posted)
+        for cpm_var in self.user_vars:
+            self.solver_var(cpm_var)
 
         time_limit_delta: Optional[timedelta] = None
         if time_limit is not None:
@@ -200,29 +173,18 @@ class CPM_pindakaas(SolverInterface):
                 for cpm_var in self.user_vars:
                     # essentially `.solver_var`, but failing if new vars are added
                     if isinstance(cpm_var, NegBoolView):
-                        lit = ~self._varmap[cpm_var._bv.name]
+                        value = result.value(~self._varmap[cpm_var._bv.name])
                     elif isinstance(cpm_var, _BoolVarImpl):
-                        lit = self._varmap[cpm_var.name]
-                    else:
-                        raise ValueError(
-                            f"Integer variables should have been encoded using `int2bool` transformation, but {cpm_var} is integer, please report on GitHub"
-                        )
-                    value = result.value(lit)
-                    assert value is not None, (
-                        f"All user variables should have been assigned, but {cpm_var} (literal {lit}) was not."
-                    )
+                        value = result.value(self._varmap[cpm_var.name])
+                    else:  # integer variable
+                        value = self._varmap[cpm_var.name].value(result)
+                    assert value is not None, f"All user variables should have been assigned, but {cpm_var} was not."
                     cpm_var._value = value
                 self.core = None
-                # Now assign the user integer variables using their encodings
-                # `ivarmap` also contains auxiliary variable, but they will be assigned 'None' as their encoding variables are assigned `None`
-                for enc in self.ivarmap.values():
-                    enc._x._value = enc.decode()
 
             else:  # clear values of variables
                 for cpm_var in self.user_vars:
                     cpm_var._value = None
-                for enc in self.ivarmap.values():
-                    enc._x._value = None
                 # we have to save the unsat core here, as the result object does not live beyond this solve call
                 if assumptions is not None:
                     assert solver_assumptions is not None and len(assumptions) == len(solver_assumptions), "Number of assumptions and solver assumptions must match"
@@ -235,18 +197,20 @@ class CPM_pindakaas(SolverInterface):
             Creates solver variable for cpmpy variable
             or returns from cache if previously created
             or returns a constant if the variable is a constant
+
+            Boolean variables become Pindakaas literals, integer variables become Pindakaas integer variables.
         """
         if isinstance(cpm_var, _NumVarImpl):
-            if not cpm_var.is_bool():
-                raise TypeError(f"CPM_pindakaas.solver_var only supports Boolean variables, not {cpm_var}")
             name = cpm_var.name
             revar = self._varmap.get(name)
             if revar is not None:
                 return revar
             if isinstance(cpm_var, NegBoolView):  # negative literal
                 revar = ~self.solver_var(cpm_var._bv)
-            else:
+            elif cpm_var.is_bool():
                 revar = self.pdk_solver.new_var()
+            else:  # integer variable: Pindakaas encodes it lazily, depending on the constraints it occurs in
+                revar = self.pdk_solver.new_int_var(range(cpm_var.lb, cpm_var.ub + 1))
             self._varmap[name] = revar
             return revar
 
@@ -281,11 +245,9 @@ class CPM_pindakaas(SolverInterface):
         )
         cpm_cons = simplify_boolean(cpm_cons)
         cpm_cons = flatten_constraint(cpm_cons, csemap=self._csemap)  # flat normal form
-        cpm_cons = linearize_reified_variables(cpm_cons, min_values=2, csemap=self._csemap, ivarmap=self.ivarmap)
         cpm_cons = only_bv_reifies(cpm_cons, csemap=self._csemap)
         cpm_cons = only_implies(cpm_cons, csemap=self._csemap)
         cpm_cons = linearize_constraint(cpm_cons, supported=frozenset({"sum", "wsum", "->", "and", "or"}), csemap=self._csemap)
-        cpm_cons = int2bool(cpm_cons, self.ivarmap, encoding=self.encoding, csemap=self._csemap)
         return cpm_cons
 
     def add(self, cpm_expr: NestedBoolExprLike) -> "CPM_pindakaas":
@@ -326,55 +288,60 @@ class CPM_pindakaas(SolverInterface):
 
     __add__ = add  # avoid redirect in superclass
 
-    def _add_clause(self, clause, conditions=[]):
-        """Add a clause implied by conditions; both arguments are lists of CPMpy literals."""
+    def _add_clause(self, clause, condition=None):
+        """Add a clause (list of CPMpy literals), implied by an optional CPMpy literal `condition`."""
         if not isinstance(clause, (tuple, list)):
             raise TypeError
 
-        self.pdk_solver.add_clause(self.solver_vars([~c for c in conditions] + list(clause)))
+        if condition is not None:
+            clause = [~condition] + list(clause)
+        self.pdk_solver.add_clause(self.solver_vars(list(clause)))
 
-    def _post_constraint(self, cpm_expr, conditions=[]):
-        if not isinstance(conditions, list):
-            raise TypeError
-
-        """Add a single, *transformed* constraint, implied by conditions."""
+    def _post_constraint(self, cpm_expr, condition=None):
+        """Add a single, *transformed* constraint, implied by an optional CPMpy literal `condition`."""
         if isinstance(cpm_expr, BoolVal):
             # base case: Boolean value
             if cpm_expr.args[0] is False:
-                self._add_clause([], conditions=conditions)
+                self._add_clause([], condition=condition)
 
         elif isinstance(cpm_expr, _BoolVarImpl):  # (implied) literal
-            self._add_clause([cpm_expr], conditions=conditions)
+            self._add_clause([cpm_expr], condition=condition)
 
         elif cpm_expr.name == "or":  # (implied) clause
-            self._add_clause(cpm_expr.args, conditions=conditions)
+            self._add_clause(cpm_expr.args, condition=condition)
 
         elif cpm_expr.name == "->":  # implication
+            if condition is not None:  # `only_implies` does not nest implications
+                raise NotSupportedError(f"{self.name}: Unsupported nested implication {cpm_expr}")
             a0, a1 = cpm_expr.args
-            self._post_constraint(a1, conditions=conditions + [a0])
+            self._post_constraint(a1, condition=a0)
 
-        elif isinstance(cpm_expr, Comparison):  # Bool linear
+        elif isinstance(cpm_expr, Comparison):  # linear over Boolean and integer variables
             assert cpm_expr.name in {"<=", ">=", "=="}, (
                 f"Unsupported comparator {cpm_expr.name} for constraint should have been transformed: {cpm_expr}"
             )
 
-            # lhs is a sum/wsum, right hand side a constant int
+            # lhs is a (Boolean or integer) variable, sum or wsum, right hand side a constant int
             lhs, rhs = cpm_expr.args
-            if isinstance(lhs, _BoolVarImpl):
-                literals = [lhs]
+            if isinstance(lhs, _NumVarImpl):
+                terms = [lhs]
                 coefficients = [1]
             elif lhs.name == "sum":
-                literals = lhs.args
-                coefficients = [1] * len(literals)
+                terms = lhs.args
+                coefficients = [1] * len(terms)
             elif lhs.name == "wsum":
-                coefficients, literals = lhs.args
+                coefficients, terms = lhs.args
             else:
-                raise ValueError(f"Trying to encode non (Boolean) linear constraint: {cpm_expr}")
+                raise ValueError(f"Trying to encode non linear constraint: {cpm_expr}")
 
-            # Create `pindakaas` Boolean linear expression object
-            lhs = sum(c * l for c, l in zip(coefficients, self.solver_vars(literals)))
-
-            self.pdk_solver.add_encoding(eval_comparison(cpm_expr.name, lhs, rhs), conditions=self.solver_vars(conditions))
+            # Create `pindakaas` linear expression object over (Boolean and integer) variables
+            # WORKAROUND: built with `+=`, since `sum` is quadratic in Pindakaas (fix in https://github.com/pindakaashq/pindakaas/pull/279)
+            pdk_lhs = 0
+            for c, t in zip(coefficients, self.solver_vars(terms)):
+                pdk_lhs += c * t
+            constraint = eval_comparison(cpm_expr.name, pdk_lhs, rhs)
+            pdk_condition = True if condition is None else self.solver_var(condition)
+            self.pdk_solver.add_encoding(constraint.implied_by(pdk_condition))
         else:
             raise NotSupportedError(f"{self.name}: Unsupported constraint {cpm_expr}")
 

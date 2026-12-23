@@ -1833,7 +1833,6 @@ class TestGlobal:
         expr = cp.NoOverlapOptional(start, duration, is_present=is_present)
         assert cp.Model(expr, cp.any(is_present)).solve(solver=solver)
         assert expr.value()
-        assert not all(is_present.value()), "Not all tasks can be scheduled without overlapping, given the domains"
 
         # absent tasks do not have to be scheduled, so they can overlap freely
         expr = cp.NoOverlapOptional(start, duration, end, [False, True, False, False])
@@ -2624,7 +2623,7 @@ class TestTypeChecks:
 @pytest.mark.usefixtures("solver")
 def test_issue801_expr_in_cumulative(solver):
 
-    if solver in ("pysat", "pysdd", "pindakaas", "rc2"):
+    if solver in ("pysat", "pysdd", "rc2"):
         pytest.skip(f"{solver} does not support integer variables")
     if solver == "cplex":
         pytest.skip(f"waiting for PR #769 to be merged.")

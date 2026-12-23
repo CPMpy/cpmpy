@@ -5,14 +5,68 @@ Transform constraints to **Conjunctive Normal Form** (i.e. an `and` of `or`s of 
 import cpmpy as cp
 from ..solvers.pindakaas import CPM_pindakaas
 
-from cpmpy.expressions.variables import NegBoolView, _IntVarImpl
+from cpmpy.expressions.variables import NegBoolView, _BoolVarImpl, _IntVarImpl, _NumVarImpl
 
 from cpmpy.transformations.negation import push_down_negation_objective
 from cpmpy.transformations.safening import safen_objective
 from cpmpy.transformations.flatten_model import flatten_objective
 from cpmpy.transformations.linearize import decompose_linear_objective, only_positive_coefficients_
-from cpmpy.transformations.int2bool import _encode_lin_expr
+from cpmpy.transformations.int2bool import IntVarEncDirect, IntVarEncLog, IntVarEncOrder, _decide_encoding, _encode_int_var, _encode_lin_expr, replace_int_user_vars
 from cpmpy.transformations.cse import CSEMap
+
+
+class _CPM_pindakaas_cnf(CPM_pindakaas):
+    """
+    `CPM_pindakaas` whose integer variables are encoded to Booleans by CPMpy (as in `int2bool`), and passed to Pindakaas
+    as integer variables on those Booleans.
+
+    Used by :func:`to_cnf`, which has to return CPMpy clauses over Boolean variables (and the `ivarmap` to decode the integer variables from them).
+    It is only meant for encoding (into a `pindakaas.CNF`), not for solving.
+
+    Adds the attributes:
+
+    - ``ivarmap``: a mapping from integer variables to their encoding
+    - ``encoding``: the encoding of the integer variables, choose from ("auto", "direct", "order", or "binary")
+    """
+
+    def __init__(self, cpm_model=None, subsolver=None):
+        self.ivarmap = dict()
+        self.encoding = "auto"
+        super().__init__(cpm_model=cpm_model, subsolver=subsolver)
+
+    def solver_var(self, cpm_var):
+        """
+        As :meth:`CPM_pindakaas.solver_var`, except that a new integer variable is first encoded to Booleans (stored in ``ivarmap``),
+        and becomes a Pindakaas integer variable on the literals of those Booleans.
+        """
+        if isinstance(cpm_var, _NumVarImpl) and not cpm_var.is_bool() and cpm_var.name not in self._varmap:
+            enc, domain_constraints = _encode_int_var(self.ivarmap, cpm_var, _decide_encoding(cpm_var, None, encoding=self.encoding),
+                                                      csemap=self._csemap)
+            lits = self.solver_vars(list(enc.vars()))
+            domain = range(cpm_var.lb, cpm_var.ub + 1)
+            if isinstance(enc, IntVarEncOrder):
+                revar = self.pdk_solver.int_var_from_order_literals(domain, lits)
+            elif isinstance(enc, IntVarEncDirect):
+                revar = self.pdk_solver.int_var_from_direct_literals(domain, lits)
+            elif isinstance(enc, IntVarEncLog):
+                revar = self.pdk_solver.int_var_from_binary_literals(domain, lits, cpm_var.lb)
+            else:
+                raise NotImplementedError(f"Unexpected encoding {enc} of {cpm_var}")
+            self._varmap[cpm_var.name] = revar
+            for cpm_expr in self.transform(domain_constraints):  # (Boolean constraints, already encoded if empty)
+                self._post_constraint(cpm_expr)
+            return revar
+        return super().solver_var(cpm_var)
+
+    def _int2bool_user_vars(self) -> set[_BoolVarImpl]:
+        """
+        Encode all integer user variables to Booleans and register them with the solver.
+
+        Returns:
+            a new set containing only the Boolean user variables (integer user variables replaced by their encoding Booleans)
+        """
+        self.solver_vars(list(self.user_vars))
+        return replace_int_user_vars(self.user_vars, self.ivarmap)
 
 
 def to_cnf(constraints, csemap=None, ivarmap=None, encoding="auto"):
@@ -32,7 +86,7 @@ def to_cnf(constraints, csemap=None, ivarmap=None, encoding="auto"):
 
     import pindakaas as pdk
 
-    slv = CPM_pindakaas()
+    slv = _CPM_pindakaas_cnf()
     slv.encoding = encoding
 
     if ivarmap is not None:
