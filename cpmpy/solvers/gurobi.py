@@ -577,6 +577,7 @@ class CPM_gurobi(SolverInterface):
         """
 
         soft_cons = toplevel_list(soft, merge_and=False)
+        hard = toplevel_list(hard)  # new list: we append to it below
 
         # instantiate Gurobi solver
         s = cls()
