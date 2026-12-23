@@ -1702,10 +1702,9 @@ class TestGlobal:
         assert expr.value()
         assert not all(is_present.value()), "Not all tasks can be scheduled without overlapping, given the domains"
 
-        # also test without end times, with start times bounded so that every task ends by 10 (as with the end times above)
-        bounded_start = cp.cpm_array([cp.intvar(0, 10 - d, name=f"bounded_start[{i}]") for i, d in enumerate(duration)])
-        expr = cp.NoOverlapOptional(bounded_start, duration, is_present=is_present)
-        assert cp.Model(expr, cp.any(is_present)).solve(solver=solver)
+        # also test without end times, but tighter start bounds so not all tasks can be scheduled
+        expr = cp.NoOverlapOptional(start, duration, is_present=is_present)
+        assert cp.Model(expr, start + duration <= 10, cp.any(is_present)).solve(solver=solver)
         assert expr.value()
         assert not all(is_present.value()), "Not all tasks can be scheduled without overlapping, given the domains"
 
