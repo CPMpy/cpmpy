@@ -336,7 +336,7 @@ class CPM_scip(SolverInterface):
         cpm_cons = only_positive_bv(cpm_cons, csemap=self._csemap)
         return cpm_cons
 
-    def add(self, cpm_expr: NestedBoolExprLike) -> "CPM_scip":
+    def add(self, cpm_expr: NestedBoolExprLike, user_vars: bool = True) -> "CPM_scip":
         """
             Eagerly add a constraint to the underlying solver.
 
@@ -351,11 +351,14 @@ class CPM_scip(SolverInterface):
 
             Arguments:
                 cpm_expr (NestedBoolExprLike): CPMpy expression, or list thereof
+                user_vars (bool): whether the variables of `cpm_expr` are user variables (default: True).
+                    Internal: solver interfaces set it to False for the constraints they create themselves.
 
             Returns:
                 self
         """
-        get_variables(cpm_expr, collect=self.user_vars)
+        if user_vars:
+            get_variables(cpm_expr, collect=self.user_vars)
         # Ensure every user var has a solver variable (so we get values after solve even if the constraint was simplified away and the var never appears in transformed constraints)
         self.solver_vars(list(self.user_vars))
 

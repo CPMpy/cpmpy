@@ -236,7 +236,7 @@ class CPM_highs(SolverInterface):
         cpm_cons = only_positive_bv(cpm_cons, csemap=self._csemap)  # after linearisation, rewrite ~bv into 1-bv
         return cpm_cons
 
-    def add(self, cpm_expr: NestedBoolExprLike) -> "CPM_highs":
+    def add(self, cpm_expr: NestedBoolExprLike, user_vars: bool = True) -> "CPM_highs":
         """
             Eagerly add a constraint to the underlying solver.
 
@@ -245,12 +245,15 @@ class CPM_highs(SolverInterface):
 
             Arguments:
                 cpm_expr (NestedBoolExprLike): CPMpy expression, or list thereof
+                user_vars (bool): whether the variables of `cpm_expr` are user variables (default: True).
+                    Internal: solver interfaces set it to False for the constraints they create themselves.
 
             Returns:
                 self
         """
         # track user vars and ensure newly seen ones have solver columns
-        get_variables(cpm_expr, collect=self.user_vars)
+        if user_vars:
+            get_variables(cpm_expr, collect=self.user_vars)
 
         for con in self.transform(cpm_expr):
             if isinstance(con, Comparison):
@@ -337,7 +340,7 @@ class CPM_highs(SolverInterface):
             # as a numeric element in the wsum vars list (which _row_from_linexpr cannot handle)
             obj, obj_const = only_positive_bv_wsum_const(obj)
 
-            self.add(safe_cons + decomp_cons + flat_cons)
+            self.add(safe_cons + decomp_cons + flat_cons, user_vars=False)
 
             indices, values, const = self._row_from_linexpr(obj)
             const += obj_const
@@ -385,8 +388,8 @@ class CPM_highs(SolverInterface):
         self.solver_vars(self.user_vars)
 
         # edge case, empty model, ensure the solver has something to solve
-        if not len(self.user_vars):
-            self.add(intvar(1, 1) == 1)
+        if not len(self._varmap):  # no variables at all, not even auxiliary ones
+            self.add(intvar(1, 1) == 1, user_vars=False)
 
         # time limit: omitting clears it so it does not carry over between solve() calls
         if time_limit is not None:
