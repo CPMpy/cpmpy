@@ -109,6 +109,7 @@
         AllEqual
         AllEqualExceptN
         Circuit
+        CircuitArcs
         Inverse
         Table
         ShortTable
@@ -148,7 +149,7 @@ import cpmpy as cp
 from ..exceptions import TypeError
 from .core import Expression, BoolVal, ExprLike, BoolExprLike, ListLike
 from .variables import cpm_array, intvar, boolvar, _BoolVarImpl, NDVarArray, _NumVarImpl
-from .utils import all_pairs, is_bool, STAR, get_bounds, argvals, is_any_list, flatlist, is_num, is_int, is_boolexpr, implies, argval
+from .utils import all_pairs, is_bool, STAR, get_bounds, argvals, is_any_list, flatlist, is_num, is_int, is_boolexpr, implies, argval, is_true_cst, is_false_cst
 
 if TYPE_CHECKING:
     from cpmpy.solvers.solver_interface import SolverInterface
@@ -497,6 +498,211 @@ class Circuit(GlobalConstraint):
             idx = arr[idx]
 
         return len(visited) == len(self.args) and idx == 0
+
+
+class CircuitArcs(GlobalConstraint):
+    """
+    Enforces that the selected arcs form a circuit, where (i, j, lit) means node j is the successor of node i when lit is true.
+    Every node that appears in the arcs is visited exactly once. Nodes are represented with integers or strings.
+    Parallel edges are currently not supported. If you need this, please report on GitHub with a usecase.
+    """
+    def __init__(self, arcs: ListLike[tuple[int | str, int | str, BoolExprLike]]):
+        """
+        Arguments:
+            arcs (list[tuple[int | str, int | str, BoolExprLike]]): Arcs ``(source, destination, literal)``. Node ids are integers or strings.
+        """
+
+        if isinstance(arcs, np.ndarray):
+            flat_arcs = arcs.flatten()
+            num_arcs = len(flat_arcs) / 3
+            if not int(num_arcs) == num_arcs: # not divisible by 3
+                raise ValueError(f"CircuitArcs arcs must be triples (source, destination, literal), got {arcs}")
+            arcs = flat_arcs.reshape(int(num_arcs), 3)
+
+        src_ids: list[int | str] = []
+        dst_ids: list[int | str] = []
+        literals = []
+        seen_arcs = set()
+        for arc in arcs:
+            if not is_any_list(arc) or len(arc) != 3:
+                raise ValueError(f"CircuitArcs arcs must be triples (source, destination, literal), got {arc}")
+            src, dst, lit = arc
+            if not is_boolexpr(lit):
+                raise TypeError(f"CircuitArcs arc literal must be Boolean, got {lit}")
+            if isinstance(src, (bool, np.bool_)) or not isinstance(src, (str, int)):
+                raise TypeError(f"CircuitArcs source must be int or string, got {src}")
+            if isinstance(dst, (bool, np.bool_)) or not isinstance(dst, (str, int)):
+                raise TypeError(f"CircuitArcs destination must be int or string, got {dst}")
+            if (src, dst) in seen_arcs:
+                raise ValueError(f"CircuitArcs does not support parallel edges, got {(src, dst)}")
+            seen_arcs.add((src, dst))
+
+            src_ids.append(src)
+            dst_ids.append(dst)
+            literals.append(lit)
+
+        # same restriction as standard Circuit: at least two nodes
+        if len(set(src_ids + dst_ids)) < 2:
+            raise ValueError(f"CircuitArcs must have at least two nodes in the graph, got {set(src_ids + dst_ids)}")
+
+        node_ids = src_ids + dst_ids
+        if any(isinstance(node, str) for node in node_ids) and any(not isinstance(node, str) for node in node_ids):
+            raise TypeError("CircuitArcs node ids must all be integers or all be strings")
+
+        super().__init__("circuit_arcs", tuple(literals))
+        self.tails = np.array(src_ids)
+        self.heads = np.array(dst_ids)
+        self.node_map = {node: i for i, node in enumerate(sorted(set(node_ids)))}
+        self._graph = self._arcs_graph()
+
+    def _arcs_graph(self) -> list[list[tuple[int, BoolExprLike]]]:
+        # normalized successor lists; literals are the current args, so this is rebuilt when they change
+        graph: list[list[tuple[int, BoolExprLike]]] = [[] for _ in range(len(self.node_map))]
+        for src, dst, lit in zip(self.tails, self.heads, self.args):
+            graph[self.node_map[src]].append((self.node_map[dst], lit))
+        return graph
+
+    def update_args(self, args: Iterable[Any], has_subexpr: Optional[bool] = None) -> None:
+        super().update_args(args, has_subexpr)
+        self._graph = self._arcs_graph() # rebuild the graph with new arc literals
+
+    @property
+    def args(self) -> tuple[BoolExprLike,...]:
+        """ READ-ONLY, the well-typed arguments of this global constraint
+        """
+        return self._args
+
+    def decompose(self, positive:bool = False) -> tuple[list[Expression], list[Expression]]:
+        """
+        Reformulate as a standard Circuit constraint following a successors model.
+
+        When exactly one outgoing literal is true, the successor is that arc's head.
+        Otherwise the successor is the node itself, which :class:`Circuit` rejects.
+        ``positive_only`` channels each arc directly instead, which is enough when the reformulation is not negated.
+        
+        Arguments:
+            positive_only (bool, default: False): Channel ``succ[src] == dst`` directly to each arc literal
+
+        Returns:
+            tuple[list[Expression], list[Expression]]: A tuple containing the constraints representing the constraint value and the defining constraints
+        """
+        n = len(self.node_map)
+        succ = intvar(0, n - 1, shape=n)
+        cons: list[Expression] = [Circuit(succ)]
+        defining: list[Expression] = []
+        for src, outgoing in enumerate(self._graph):
+            outgoing_lits = [lit for _, lit in outgoing]
+            heads = [dst for dst, _ in outgoing]
+            if positive:
+                for dst, lit in outgoing:
+                    cons.append((succ[src] == dst) == lit)
+                # define valid successors
+                cons.append(InDomain(succ[src], heads))
+            
+            else: 
+                # circuit formulation should also work in negative context,
+                #  so we need to totally define the aux vars here.
+                sum_out = cp.sum(outgoing_lits) if len(outgoing_lits) > 0 else 0
+                # positive case
+                for dst, lit in outgoing:
+                    defining.append(implies((sum_out == 1) & lit, succ[src] == dst))
+                # negative case
+                defining.append(implies(sum_out != 1, succ[src] == src))
+                # define valid successors
+                defining.append(InDomain(succ[src], heads + [src]))
+
+        return cons, defining
+
+    def decompose_positive(self) -> tuple[list[Expression], list[Expression]]:
+        """
+        Decompose to standard Circuit constraint, only valid in a positive context.
+        Returns:
+            tuple[list[Expression], list[Expression]]: A tuple containing the constraints representing the constraint value and the defining constraints
+        """
+        return self.decompose(positive=True)
+
+    def decompose_linear_positive(self) -> tuple[list[Expression], list[Expression]]:
+        """
+        Sparse Miller-Tucker-Zemlin decomposition, only valid in a positive context.
+
+        Returns:
+            tuple[list[Expression], list[Expression]]: A tuple containing the constraints representing the constraint value and the defining constraints
+        """
+
+        n = len(self.node_map)
+        order = cp.intvar(0, n - 1, shape=n)
+
+        constraining: list[Expression] = []
+        defining: list[Expression] = [cp.AllDifferent(order), order[0] == 0]
+
+        for (src, outgoing) in enumerate(self._graph):
+            outgoing_lits = []
+            for dst, lit in outgoing:
+                if src == dst:
+                    if isinstance(lit, Expression):
+                        constraining.append(lit == 0)
+                    elif is_true_cst(lit):
+                        constraining.append(BoolVal(False))
+                elif dst != 0 and not is_false_cst(lit):
+                    constraining.append(implies(lit, order[src] + 1 == order[dst]))
+                outgoing_lits.append(lit)
+            constraining.append(cp.sum(outgoing_lits) == 1)
+
+        # inverse graph, lists incoming edges for each node
+        inverse_graph: list[list[tuple[int, BoolExprLike]]] = [[] for _ in range(n)]
+        for src, outgoing in enumerate(self._graph):
+            for dst, lit in outgoing:
+                inverse_graph[dst].append((src, lit))
+
+        for (dst, incoming) in enumerate(inverse_graph):
+            incoming_lits = [lit for _, lit in incoming]
+            constraining.append(cp.sum(incoming_lits) == 1)
+
+        return constraining, defining
+
+    def value(self) -> Optional[bool]:
+        """
+        Returns:
+            Optional[bool]: True if the global constraint is satisfied, False otherwise, or None if any argument is not assigned
+        """
+
+        literals = argvals(self.args)
+        if any(lit is None for lit in literals):
+            return None
+
+        n = len(self.node_map)
+        start = 0
+        visited = {start}
+        at = start
+        while 1:
+            to = None
+            i = -1
+            for i, (dst, lit) in enumerate(self._graph[at]):
+                if argval(lit):
+                    to = dst
+                    break
+            if i >= 0 and any(argval(taken) for _, taken in self._graph[at][i + 1:]):
+                return False # two outgoing arcs
+
+            if to is None:
+                return False # no outgoing arcs
+
+            if to in visited:
+                break
+            visited.add(to)
+            at = to
+
+        if to != start:
+            return False # did not return to start
+
+        if len(visited) != n:
+            return False # did not visit all nodes
+
+        return True
+
+    def __repr__(self) -> str:
+        shown = ",".join(f"({i},{j},{lit})" for i, j, lit in zip(self.tails, self.heads, self.args))
+        return f"{self.name}([{shown}])"
 
 
 class Inverse(GlobalConstraint):
@@ -887,6 +1093,8 @@ class Regular(GlobalConstraint):
         
         if not is_any_list(transitions):
             raise TypeError("The second argument of a regular constraint should be a list of transitions")
+        if len(transitions) == 0:
+            raise ValueError("Regular constraint must be given at least one transition")
         _node_type = type(transitions[0][0])
         for s,v,e in transitions:
             if not isinstance(s, _node_type) or not isinstance(e, _node_type) or not isinstance(v, int):
@@ -931,13 +1139,16 @@ class Regular(GlobalConstraint):
         lb, ub = min(lbs), max(ubs)
 
         transitions = [[self.node_map[n_in], v, self.node_map[n_out]] for n_in, v, n_out in transitions]
+        n_states = len(self.nodes)
 
         if complete:
             # add a sink node for transitions that are not defined. When the Regular constraint is in positive context, this is not needed
-            sink = len(self.nodes)
-            self.nodes.append(sink)
-            self.node_map[sink] = sink
+            # The sink only exists in normalized ids: it is not added to self.nodes/self.node_map (solver interfaces read those),
+            # and a user node id may coincide with the sink's normalized id.
+            sink = n_states
+            n_states += 1
             transitions.extend([[self.node_map[n], v, sink] for n in self.nodes for v in range(lb, ub + 1) if (n, v) not in self.trans_dict])
+            transitions.extend([[sink, v, sink] for v in range(lb, ub + 1)])
 
         id_start = self.node_map[start]
         start_transitions = [[v, e] for s, v, e in transitions if s == id_start]
@@ -945,7 +1156,8 @@ class Regular(GlobalConstraint):
             return [cp.BoolVal(False)], [] # no transition leaves the start node, cannot be satisfied
 
         # keep track of current state when traversing the array
-        state_vars = intvar(0, len(self.nodes)-1, shape=len(arr))
+        # shape must be a tuple: intvar(..., shape=1) returns a scalar, not an array
+        state_vars = intvar(0, n_states-1, shape=(len(arr),))
         # optimization: we know the entry node of the automaton, results in smaller table
         cons: list[Expression] = [Table([arr[0], state_vars[0]], start_transitions)]
         # define the rest of the automaton using transition table
@@ -2367,7 +2579,6 @@ class NoOverlapOptional(GlobalConstraint):
 
         The constraint enforces that all present tasks are scheduled without overlapping, and for each present task, the constraint enforces that:
         - duration >= 0
-        - demand >= 0
         - start + duration == end
 
         if the task is not present, it does not enforce any of the above.
@@ -2413,17 +2624,19 @@ class NoOverlapOptional(GlobalConstraint):
             tuple[Sequence[Expression], Sequence[Expression]]: A tuple containing the constraints representing the constraint value and the defining constraints
         """
 
-        cons = []
+        cons: list[Expression] = []
 
         if len(self.args) == 3:
             start, duration, is_present = self.args
             end = [start[i] + duration[i] for i in range(len(start))]
         else:
             start, duration, end, is_present = self.args
-            cons += [implies(is_present[i], start[i] + duration[i] == end[i]) for i in range(len(start))]
+            cons.extend(implies(is_present[i], start[i] + duration[i] == end[i]) for i in range(len(start)))
+
+        cons.extend(implies(p, d >= 0) for d, p in zip(duration, is_present))  # enforce non-negative durations when present
 
         for (s1, d1, e1, p1), (s2, d2, e2, p2) in all_pairs(zip(start, duration, end, is_present)):
-            cons += [implies(p1 & p2, cp.any([d1 == 0, d2 == 0, e1 <= s2, e2 <= s1]))]
+            cons.append(implies(p1 & p2, cp.any([d1 == 0, d2 == 0, e1 <= s2, e2 <= s1])))
         return cons, []
 
     def value(self) -> Optional[bool]:

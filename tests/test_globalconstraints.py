@@ -219,6 +219,133 @@ class TestGlobal:
         assert not model.solve()
         assert not cp.Circuit(x).value()
 
+    def test_circuit_arcs(self):
+        b = cp.boolvar(shape=(3, 3), name="arc")
+        arcs = [(i, j, b[i, j]) for i in range(3) for j in range(3) if i != j]
+        con = cp.CircuitArcs(arcs)
+        cycles = [{(0, 1), (1, 2), (2, 0)}, {(0, 2), (2, 1), (1, 0)}]
+
+        assert con.value() is None
+
+        def chosen():
+            return frozenset((i, j) for i in range(3) for j in range(3) if i != j and b[i, j].value())
+
+        sols = set()
+        assert cp.Model(con).solveAll(display=lambda: sols.add(chosen())) == 2
+        assert sols == {frozenset(c) for c in cycles}
+        assert con.value()
+
+        decomp_sols = set()
+        assert cp.Model(con.decompose()).solveAll(display=lambda: decomp_sols.add(chosen())) == 2
+        assert decomp_sols == sols
+
+        cp_cons, _ = con.decompose_positive()
+        assert any(getattr(c, "name", None) == "circuit" for c in cp_cons)
+        assert cp.Model(decompose_in_tree([con])).solveAll(display=lambda: None) == 2
+
+        pos_sols = set()
+        assert cp.Model(con.decompose_linear_positive()).solveAll(display=lambda: pos_sols.add(chosen())) == 2
+        assert pos_sols == sols
+        pos_cons, pos_defin = con.decompose_linear_positive()
+        assert not any(getattr(c, "name", None) == "circuit" for c in pos_cons + pos_defin)
+        assert cp.Model(decompose_linear([con])).solveAll(display=lambda: None) == 2
+        assert not any(getattr(c, "name", None) == "circuit" for c in decompose_linear([con]))
+
+        # a disjoint pair of 2-cycles is not one tour
+        a = cp.boolvar(shape=4)
+        sub = cp.CircuitArcs([(0, 1, a[0]), (1, 0, a[1]), (2, 3, a[2]), (3, 2, a[3])])
+        assert not cp.Model(sub.decompose_linear_positive()).solve()
+        assert not cp.Model(sub).solve()
+
+        # order links follow the existing arcs, so a long cycle stays linear in the number of nodes
+        n = 8
+        step = cp.boolvar(shape=n)
+        cycle = cp.CircuitArcs([(i, (i + 1) % n, step[i]) for i in range(n)])
+        cycle_cons, _ = cycle.decompose_linear_positive()
+        assert len(cycle_cons) < n * (n - 1)
+
+        assign = [b[i, j] == ((i, j) in cycles[0]) for i in range(3) for j in range(3) if i != j]
+        assert cp.Model(assign).solve()
+        assert con.value()
+        assert not cp.Model([~con] + assign).solve()
+        assert not cp.Model(decompose_in_tree([~con] + assign)).solve()
+        assert not cp.Model(decompose_linear([~con] + assign)).solve()
+
+        # two outgoing arcs is not a circuit, and it is allowed when the constraint is negated or not implied
+        bad = [b[0, 1], b[0, 2]] + [~b[i, j] for i in range(3) for j in range(3) if i != j and (i, j) not in {(0, 1), (0, 2)}]
+        assert cp.Model(bad).solve()
+        assert con.value() is False
+        assert cp.Model([~con] + bad).solve()
+        flag = cp.boolvar()
+        assert cp.Model([flag.implies(con), ~flag] + bad).solve()
+        assert not cp.Model([flag.implies(con), flag] + bad).solve()
+        
+        assert cp.Model(decompose_linear([flag.implies(con), ~flag] + bad)).solve()
+        assert not cp.Model(decompose_linear([flag.implies(con), flag] + bad)).solve()
+
+        # only one cycle, and a fixed arc must be taken
+        c12, c20 = cp.boolvar(shape=2)
+        sparse = cp.CircuitArcs([(0, 1, True), (1, 2, c12), (2, 0, c20)])
+        assert cp.Model(sparse).solve()
+        assert c12.value() and c20.value() and sparse.value()
+        assert cp.Model(sparse.decompose()).solve()
+        assert c12.value() and c20.value()
+
+        # a self-loop cannot take a node out of the circuit
+        s0, a01, a12, a20 = cp.boolvar(shape=4)
+        with_loop = cp.CircuitArcs([(0, 1, a01), (1, 2, a12), (2, 0, a20), (0, 0, s0)])
+        assert cp.Model(with_loop).solve()
+        assert s0.value() is False
+        assert not cp.Model(with_loop, s0).solve()
+        loop_only = cp.CircuitArcs([(0, 1, a01), (1, 0, cp.boolvar()), (2, 2, cp.boolvar())])
+        assert not cp.Model(loop_only).solve()
+        assert not cp.Model(loop_only.decompose()).solve()
+
+        # the same source and destination may not appear twice
+        p1, p2 = cp.boolvar(shape=2)
+        rest = cp.boolvar(shape=2)
+        with pytest.raises(ValueError):
+            cp.CircuitArcs([(0, 1, p1), (0, 1, p2), (1, 2, rest[0]), (2, 0, rest[1])])
+
+        with pytest.raises(ValueError):
+            cp.CircuitArcs([])
+        with pytest.raises(ValueError):
+            cp.CircuitArcs([(0, 0, cp.boolvar())])
+        with pytest.raises(TypeError):
+            cp.CircuitArcs([(0, 1, cp.intvar(0, 1))])
+
+    def test_circuit_arcs_node_ids(self):
+        # a gap in the ids is not a missing node; literals are the only arguments
+        a, b = cp.boolvar(shape=2)
+        gap = cp.CircuitArcs([(0, 2, a), (2, 0, b)])
+        assert gap.args == (a, b)
+        assert list(gap.tails) == [0, 2]
+        assert list(gap.heads) == [2, 0]
+        assert gap.node_map == {0: 0, 2: 1}
+        assert "(0,2," in repr(gap) and "(2,0," in repr(gap)
+        assert cp.Model(gap).solve()
+        assert a.value() and b.value() and gap.value()
+        assert cp.Model(gap.decompose()).solve()
+        assert cp.Model(gap.decompose_linear_positive()).solve()
+
+        x = cp.boolvar(shape=3)
+        named = cp.CircuitArcs([("C", "A", x[0]), ("A", "B", x[1]), ("B", "C", x[2])])
+        assert named.node_map == {"A": 0, "B": 1, "C": 2}
+        assert cp.Model(named).solve()
+        assert all(v.value() for v in x) and named.value()
+        assert cp.Model(named.decompose()).solve()
+        shifted = cp.CircuitArcs([(-1, 4, x[0]), (4, 8, x[1]), (8, -1, x[2])])
+        assert shifted.node_map == {-1: 0, 4: 1, 8: 2}
+        assert cp.Model(shifted).solve()
+        assert all(v.value() for v in x)
+
+        with pytest.raises(TypeError):
+            cp.CircuitArcs([(True, 1, a)])
+        with pytest.raises(TypeError):
+            cp.CircuitArcs([("A", 1, a)])
+        with pytest.raises(TypeError):
+            cp.CircuitArcs([(1.5, 2, a)])
+
     def test_circuit_linear_half_reified(self):
         x = cp.intvar(0, 2, shape=3, name="x")
         b = cp.boolvar(name="b")
@@ -752,6 +879,58 @@ class TestGlobal:
         cp.Model(constraining + defining).solveAll(solver=solver, display=lambda: linear_sols.add(tuple(argvals(x))), **kwargs)
         assert linear_sols == solutions
 
+    def test_regular_decompose_does_not_mutate(self):
+        # the sink node of the complete decomposition must not leak into the constraint's node bookkeeping,
+        # which solver interfaces (choco, minizinc, ortools) read directly
+        x = cp.intvar(0, 1, shape=3)
+        reg = cp.Regular(x, [("a", 0, "a"), ("a", 1, "b"), ("b", 0, "b")], "a", ["b"])
+        nodes, node_map = list(reg.nodes), dict(reg.node_map)
+        reg.decompose()
+        reg.decompose()
+        assert reg.nodes == nodes
+        assert reg.node_map == node_map
+
+    def test_regular_single_variable(self, solver):
+        x = cp.intvar(0, 2, name="x")
+        reg = cp.Regular([x], [("a", 1, "b"), ("a", 2, "a")], "a", ["b"])
+
+        if solver in ("gurobi", "cplex"):
+            kwargs = dict(solution_limit=10)
+        elif solver == "hexaly":
+            kwargs = dict(time_limit=5)
+        else:
+            kwargs = dict()
+
+        true_sols, false_sols = set(), set()
+        cp.Model(reg).solveAll(solver=solver, display=lambda: true_sols.add(x.value()), **kwargs)
+        cp.Model(~reg).solveAll(solver=solver, display=lambda: false_sols.add(x.value()), **kwargs)
+        assert true_sols == {1}
+        assert false_sols == {0, 2}
+
+        # complete decomposition directly
+        value, defining = reg.decompose()
+        sols = set()
+        cp.Model(defining + [~cp.all(value)]).solveAll(display=lambda: sols.add(x.value()))
+        assert sols == {0, 2}
+
+    def test_regular_no_accepting(self, solver):
+        x = cp.intvar(0, 1, shape=2)
+        reg = cp.Regular(x, [("a", 0, "a"), ("a", 1, "a")], "a", [])
+        if solver in ("gurobi", "cplex"):
+            kwargs = dict(solution_limit=10)
+        elif solver == "hexaly":
+            kwargs = dict(time_limit=5)
+        else:
+            kwargs = dict()
+
+        assert not cp.Model(reg).solve(solver=solver)
+        assert cp.Model(~reg).solveAll(solver=solver, **kwargs) == 4
+
+    def test_regular_no_transitions(self):
+        x = cp.intvar(0, 1, shape=2)
+        with pytest.raises(ValueError):
+            cp.Regular(x, [], "a", ["a"])
+
     def test_regular_linear_positive_reif(self):
         x = cp.intvar(0, 1, shape=4, name="x")
         b = cp.boolvar(name="b")
@@ -1275,6 +1454,23 @@ class TestGlobal:
         assert cp.Model(cons.decompose(how="task"), active == True).solve(solver=solver)
         assert cp.Model(cons.decompose(how="time"), active == True).solve(solver=solver)
 
+    def test_cumulative_optional_negative_duration(self, solver):
+        if solver == "pysdd":
+            pytest.skip("pysdd does not support integer variables")
+        if solver == "rc2":
+            pytest.skip("rc2 only supports optimization")
+
+        # a present task can not have a negative duration, an absent task can
+        start = cp.intvar(0,5, shape=2, name="start")
+        dur = cp.intvar(-2,2, shape=2, name="dur")
+        end = cp.intvar(-2,7, shape=2, name="end")
+        is_present = cp.boolvar(shape=2, name="is_present")
+        for cons in [cp.CumulativeOptional(start, dur, demand=1, capacity=1, is_present=is_present),
+                     cp.CumulativeOptional(start, dur, end, demand=1, capacity=1, is_present=is_present)]:
+            for c in [cons, cp.all(cons.decompose(how="task")[0]), cp.all(cons.decompose(how="time")[0])]:
+                assert not cp.Model(c, dur[0] == -1, is_present[0]).solve(solver=solver)
+                assert cp.Model(c, dur[0] == -1, ~is_present[0]).solve(solver=solver)
+
     def test_reservoir_value(self):
         start = cp.intvar(0, 5, shape=3, name="start")
         cons = cp.Reservoir(start, [2, -1, -3], -3, 2)
@@ -1417,7 +1613,6 @@ class TestGlobal:
 
         assert cp.Model([cons, s == 0]).solve(solver="pumpkin")
         assert cons.value() is True
-
 
     def test_cumulative_nested_expressions(self):
         import numpy as np
@@ -1563,7 +1758,13 @@ class TestGlobal:
         assert cp.Model(cons).solve(solver="ortools")
         assert cons.value()
 
-    def test_optional_cumulative(self):
+    @pytest.mark.usefixtures("solver")
+    def test_optional_cumulative(self, solver):
+        if solver == "pysdd":
+            pytest.skip(f"{solver} does not support integer variables")
+        if solver == "rc2":
+            pytest.skip(f"{solver} only supports optimization problems")
+
         start = cp.intvar(0, 10, shape=4, name="start")
         duration = [1, 4, 3, 2]
         end = cp.intvar(0, 10, shape=4, name="end")
@@ -1571,45 +1772,73 @@ class TestGlobal:
         is_present = cp.boolvar(shape=4)
         capacity = 10
         expr = cp.CumulativeOptional(start, duration, end, demand, capacity, is_present)
-        assert cp.Model(expr).solve()
+        assert cp.Model(expr).solve(solver=solver)
         assert expr.value()
         assert is_present[0].value() is False, "Task 0 cannot be scheduled as it exceeds the capacity"
         # also test decomposition
-        assert cp.Model(expr.decompose()).solve()
+        assert cp.Model(expr.decompose()).solve(solver=solver)
         assert expr.value()
         assert is_present[0].value() is False, "Task 0 cannot be scheduled as it exceeds the capacity"
 
+        # also test without end times
+        expr = cp.CumulativeOptional(start, duration, demand=demand, capacity=capacity, is_present=is_present)
+        assert cp.Model(expr).solve(solver=solver)
+        assert expr.value()
+        assert is_present[0].value() is False, "Task 0 cannot be scheduled as it exceeds the capacity"
+
+        # absent tasks consume none of the resource, so they can overlap freely
+        expr = cp.CumulativeOptional(start, duration, end, demand, capacity, [False, True, False, False])
+        assert cp.Model(expr, cp.all(start == start[0])).solve(solver=solver)
+        assert expr.value()
+
         # weird cases, allow negative duration or demand when task is not present
         expr = cp.CumulativeOptional(start, [1,4,3,-2], end, demand, capacity, [False, True, True, False])
-        assert cp.Model(expr).solve()
-        assert cp.Model(expr.decompose()).solve()
+        assert cp.Model(expr).solve(solver=solver)
+        assert cp.Model(expr.decompose()).solve(solver=solver)
 
         expr = cp.CumulativeOptional(start, [1,4,3,-2], end, demand, capacity, [False, True, True, True])
-        assert cp.Model(expr).solve() is False
-        assert cp.Model(expr.decompose()).solve() is False
+        assert cp.Model(expr).solve(solver=solver) is False
+        assert cp.Model(expr.decompose()).solve(solver=solver) is False
 
         expr = cp.CumulativeOptional(start, duration, end, [11,4,8,-7], capacity, [False, True, True, False])
-        assert cp.Model(expr).solve()
-        assert cp.Model(expr.decompose()).solve()
+        assert cp.Model(expr).solve(solver=solver)
+        assert cp.Model(expr.decompose()).solve(solver=solver)
 
         expr = cp.CumulativeOptional(start, duration, end, [11,4,8,-7], capacity, [False, True, True, True])
-        assert cp.Model(expr).solve() is False
-        assert cp.Model(expr.decompose()).solve() is False
+        assert cp.Model(expr).solve(solver=solver) is False
+        assert cp.Model(expr.decompose()).solve(solver=solver) is False
 
 
-    def test_optional_no_overlap(self):
+    @pytest.mark.usefixtures("solver")
+    def test_optional_no_overlap(self, solver):
+        if solver == "pysdd":
+            pytest.skip(f"{solver} does not support integer variables")
+        if solver == "rc2":
+            pytest.skip(f"{solver} only supports optimization problems")
+
         start = cp.intvar(0, 10, shape=4, name="start")
         duration = [1, 4, 6, 2]
         end = cp.intvar(0, 10, shape=4, name="end")
         is_present = cp.boolvar(shape=4)
         expr = cp.NoOverlapOptional(start, duration, end, is_present)
-        assert cp.Model(expr, cp.any(is_present)).solve()
+        assert cp.Model(expr, cp.any(is_present)).solve(solver=solver)
         assert expr.value()
         assert not all(is_present.value()), "Not all tasks can be scheduled without overlapping, given the domains"
         # also test decomposition
-        assert cp.Model(expr.decompose(), cp.any(is_present)).solve()
+        assert cp.Model(expr.decompose(), cp.any(is_present)).solve(solver=solver)
         assert expr.value()
         assert not all(is_present.value()), "Not all tasks can be scheduled without overlapping, given the domains"
+
+        # also test without end times
+        expr = cp.NoOverlapOptional(start, duration, is_present=is_present)
+        assert cp.Model(expr, cp.any(is_present)).solve(solver=solver)
+        assert expr.value()
+        assert not all(is_present.value()), "Not all tasks can be scheduled without overlapping, given the domains"
+
+        # absent tasks do not have to be scheduled, so they can overlap freely
+        expr = cp.NoOverlapOptional(start, duration, end, [False, True, False, False])
+        assert cp.Model(expr, cp.all(start == start[0])).solve(solver=solver)
+        assert expr.value()
 
         # test large task
         start = cp.intvar(0, 10, shape=4, name="start")
@@ -1617,9 +1846,9 @@ class TestGlobal:
         end = cp.intvar(0, 10, shape=4, name="end")
         is_present = cp.boolvar(shape=4)
         expr = cp.NoOverlapOptional(start, duration, end, is_present)
-        assert cp.Model(expr, cp.any(is_present)).solve() is False
+        assert cp.Model(expr, cp.any(is_present)).solve(solver=solver) is False
 
-    
+
     def test_ite(self):
         x = cp.intvar(0, 5, shape=3, name="x")
         iter = cp.IfThenElse(x[0] > 2, x[1] > x[2], x[1] == x[2])
@@ -1875,7 +2104,7 @@ class TestGlobal:
         if solver == "rc2":
             pytest.skip("rc2 only supports optimization")
         if solver == "pumpkin":
-            pytest.skip("Pumpkin does not support variables as duration")
+            pytest.skip(f"Pumpkin does not support variables as duration")
 
         # same, but now 0 is only in the domain of the duration variables
         start = cp.intvar(0,5, shape=3, name="start")
@@ -1923,6 +2152,22 @@ class TestGlobal:
         assert cp.Model(cons, start == [1,0,5], dur == [0,5,3], is_present == [True, True, True]).solve(solver=solver)
         assert cons.value() is True
         assert cp.Model(cons, start == [1,0,2], dur == [0,5,3], is_present == [True, True, True]).solve(solver=solver) is False
+
+    def test_no_overlap_optional_negative_duration(self, solver):
+        if solver == "pysdd":
+            pytest.skip("pysdd does not support integer variables")
+        if solver == "rc2":
+            pytest.skip("rc2 only supports optimization")
+
+        # a present task can not have a negative duration, an absent task can
+        start = cp.intvar(0,5, shape=2, name="start")
+        dur = cp.intvar(-2,2, shape=2, name="dur")
+        end = cp.intvar(-2,7, shape=2, name="end")
+        is_present = cp.boolvar(shape=2, name="is_present")
+        for cons in [cp.NoOverlapOptional(start, dur, is_present=is_present), cp.NoOverlapOptional(start, dur, end, is_present)]:
+            for c in [cons, cp.all(cons.decompose()[0])]:
+                assert not cp.Model(c, dur[0] == -1, is_present[0]).solve(solver=solver)
+                assert cp.Model(c, dur[0] == -1, ~is_present[0]).solve(solver=solver)
 
 
 
@@ -2390,14 +2635,14 @@ def test_issue801_expr_in_cumulative(solver):
     bv = cp.boolvar(shape=3,name="bv")
 
     assert cp.Model(cp.NoOverlap(bv * start, dur, end)).solve(solver=solver)
-    if solver != "pumpkin": # Pumpkin does not support variables as duration
+    if solver != "pumpkin": #  only support integers as duration, not variables
         assert cp.Model(cp.NoOverlap(bv * start,bv * dur, end)).solve(solver=solver)
     assert cp.Model(cp.NoOverlap(bv * start, dur, bv * end)).solve(solver=solver)
 
     # also for cumulative
     assert cp.Model(cp.Cumulative(bv * start, dur, end,1, 3)).solve(solver=solver)
     assert cp.Model(cp.Cumulative(bv * start, dur, bv * end, 1, 3)).solve(solver=solver)
-    if solver != "pumpkin": # Pumpkin does not support variables as duration, demand or capacity
+    if solver != "pumpkin": # only support integers as duration, demand or capacity, not variables
         assert cp.Model(cp.Cumulative(bv * start,bv * dur, end, 1, 3)).solve(solver=solver)
         assert cp.Model(cp.Cumulative(bv * start, dur, end, bv * [2, 3, 4], 3 * bv[0])).solve(solver=solver)
         assert cp.Model(cp.Cumulative(bv * start, dur, end, 1, 3 * bv[0])).solve(solver=solver)

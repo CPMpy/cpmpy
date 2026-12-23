@@ -100,7 +100,7 @@ def load_wcnf(wcnf: Union[str, os.PathLike, TextIO], open:Callable=builtins.open
 
         # WCNF/MaxSAT objective: minimize the sum of unsatisfied soft weights.
         if unsatisfied_soft_terms:
-            model.minimize(sum(unsatisfied_soft_terms))
+            model.minimize(cp.sum(unsatisfied_soft_terms))
 
         setattr(model, "wcnf_max_var", nr_vars_declared if nr_vars_declared is not None else max(vars, default=0))
 
