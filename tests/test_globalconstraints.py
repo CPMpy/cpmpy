@@ -676,8 +676,6 @@ class TestGlobal:
     def test_shorttable(self):
         iv = cp.intvar(-8,8,shape=3, name="x")
 
-        solver = "choco" if cp.SolverLookup.lookup("choco").supported() else "ortools"
-
         cons = cp.ShortTable([iv[0], iv[1], iv[2]], [ (5, 2, 2)])
         model = cp.Model(cons)
         assert model.solve()
@@ -687,7 +685,7 @@ class TestGlobal:
 
         short_cons = cp.ShortTable(iv, [[10, 8, 2], ['*', '*', 2]])
         model = cp.Model(short_cons)
-        assert model.solve(solver=solver)
+        assert model.solve()
 
         model = cp.Model(short_cons.decompose())
         assert model.solve()
@@ -698,7 +696,7 @@ class TestGlobal:
 
         short_cons = cp.ShortTable(iv, [[10, 8, STAR], [STAR, 9, 2]])
         model = cp.Model(short_cons)
-        assert not model.solve(solver=solver)
+        assert not model.solve()
 
         short_cons = cp.ShortTable(iv, [[10, 8, STAR], [5, 9, STAR]])
         model = cp.Model(short_cons.decompose())
@@ -706,8 +704,9 @@ class TestGlobal:
 
         # unconstrained
         true_cons = cp.ShortTable(iv, [[1,2,3],[STAR, STAR, STAR]])
-        assert cp.Model(true_cons).solve(solver=solver)
-        #assert cp.Model(true_cons).solveAll(solver=solver) == 17 ** 3
+        assert cp.Model(true_cons).solve()
+        # (1,2,3) matches both rows, but should be counted only once (#1025)
+        assert cp.Model(true_cons).solveAll() == 17 ** 3
         constraining, defining = true_cons.decompose() # should be True, []
         assert constraining[0]
 
