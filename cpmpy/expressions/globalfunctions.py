@@ -549,9 +549,15 @@ class Division(GlobalFunction):
             x (ExprLike): Expression or constant to divide
             y (ExprLike): Expression or constant to divide by
         """
+        x, y = npint2int((x, y))
         super().__init__("div", (x, y))
 
-    def __repr__(self):
+    @property
+    def args(self) -> tuple[int|Expression, int|Expression]:
+        """ READ-ONLY, well-typed argument of this global function"""
+        return self._args
+
+    def __repr__(self) -> str:
         """
         Returns:
             str: String representation of integer division as 'x div y'
@@ -560,7 +566,7 @@ class Division(GlobalFunction):
         return "{} div {}".format(f"({x})" if isinstance(x, Expression) else x,
                                   f"({y})" if isinstance(y, Expression) else y)
 
-    def decompose(self):
+    def decompose(self) -> tuple[Expression, list[Expression]]:
         """
         Decomposition of Integer Division global function, rounding towards zero.
 
@@ -581,14 +587,15 @@ class Division(GlobalFunction):
         _div = intvar(*self.get_bounds())
         return _div, safen + [(x == (y * _div) + r), abs(r) < abs(y), abs(y) * abs(_div) <= abs(x)]
 
-    def value(self):
+    def value(self) -> Optional[int]:
         """
         Returns:
             int: The integer division of the arguments, or None if the arguments are not assigned
         """
-        x,y = argvals(self.args)
-        if x is None or y is None:
+        vals = argvals_intexpr(self.args)
+        if vals is None:
             return None
+        x, y = vals
 
         try:
             return int(x / y)  # integer division, rounding towards zero
@@ -597,16 +604,14 @@ class Division(GlobalFunction):
                                           + "\n Use argval(expr) to get the value of expr with relational "
                                             "semantics.")
 
-    def get_bounds(self):
+    def get_bounds(self) -> tuple[int, int]:
         """
         Returns the bounds of the Division global function
 
         Returns:
             tuple[int, int]: A tuple of (lower bound, upper bound) for the integer division
         """
-        x,y = self.args
-        x_lb, x_ub = get_bounds(x)
-        y_lb, y_ub = get_bounds(y)
+        (x_lb, y_lb), (x_ub, y_ub) = get_bounds_intexpr(self.args)
 
         if y_lb <= 0 <= y_ub:
             if y_lb == y_ub:
@@ -643,9 +648,15 @@ class Modulo(GlobalFunction):
             x (ExprLike): Expression or constant for the dividend
             y (ExprLike): Expression or constant for the divisor
         """
+        x, y = npint2int((x, y))
         super().__init__("mod", (x, y))
 
-    def __repr__(self):
+    @property
+    def args(self) -> tuple[int|Expression, int|Expression]:
+        """ READ-ONLY, well-typed argument of this global function"""
+        return self._args
+
+    def __repr__(self) -> str:
         """
         Returns:
             str: String representation with 'mod' as notation
@@ -654,7 +665,7 @@ class Modulo(GlobalFunction):
         return "{} mod {}".format(f"({x})" if isinstance(x, Expression) else x,
                                   f"({y})" if isinstance(y, Expression) else y)
 
-    def decompose(self):
+    def decompose(self) -> tuple[Expression, list[Expression]]:
         """
         Decomposition of Modulo global function, using integer division (rounding towards zero)
         
@@ -677,14 +688,15 @@ class Modulo(GlobalFunction):
             x * _mod >= 0        # remainder is negative iff x is negative
         ]
 
-    def value(self):
+    def value(self) -> Optional[int]:
         """
         Returns:
             int: The modulo of the arguments, or None if the arguments are not assigned
         """
-        x,y = argvals(self.args)
-        if x is None or y is None:
+        vals = argvals_intexpr(self.args)
+        if vals is None:
             return None
+        x, y = vals
 
         try:  # modulo defined with integer division
             return x - (y * int(x / y))
@@ -693,15 +705,14 @@ class Modulo(GlobalFunction):
                                           + "\n Use argval(expr) to get the value of expr with relational "
                                             "semantics.")
 
-    def get_bounds(self):
+    def get_bounds(self) -> tuple[int, int]:
         """
         Returns the bounds of the Modulo global function
 
         Returns:
             tuple[int, int]: A tuple of (lower bound, upper bound) for the modulo
         """
-        lb1, ub1 = get_bounds(self.args[0])
-        lb2, ub2 = get_bounds(self.args[1])
+        (lb1, lb2), (ub1, ub2) = get_bounds_intexpr(self.args)
         if lb2 == ub2 == 0:
             raise ZeroDivisionError("Domain of {} only contains 0".format(self.args[1]))
 
@@ -730,19 +741,26 @@ class Power(GlobalFunction):
     Only non-negative constant integer exponents are supported.
     """
 
-    def __init__(self, base: ExprLike, exponent: int|np.integer):
+    def __init__(self, base: Expression, exponent: int|np.integer):
         """
         Arguments:
-            base (ExprLike): Expression or constant to raise to the power
+            base (Expression): Expression to raise to the power
             exponent (int | np.integer): Non-negative integer exponent (constant only, no variable)
         """
-        if not is_num(exponent):
-            raise TypeError(f"Power constraint takes an integer number as second argument, not: {exponent}")
+        if not isinstance(base, Expression):
+            raise TypeError(f"Power constraint takes an expression as first argument, not: {base} of type {type(base)}")
+        if not isinstance(exponent, (int, np.integer)):
+            raise TypeError(f"Power constraint takes an integer as second argument, not: {exponent} of type {type(exponent)}")
         if exponent < 0:
             raise ValueError(f"Power constraint only supports non-negative integer exponents, not: {exponent}")
-        super().__init__("pow", (base, exponent))
+        super().__init__("pow", (base, int(exponent)))
 
-    def decompose(self):
+    @property
+    def args(self) -> tuple[Expression, int]:
+        """ READ-ONLY, well-typed argument of this global function"""
+        return self._args
+
+    def decompose(self) -> tuple[Expression, list[Expression]]:
         """
         Decomposition of Power global function, using integer multiplication.
 
@@ -753,25 +771,26 @@ class Power(GlobalFunction):
         """
         base, exp = self.args
         if exp == 0:
-            return 1,[]
+            return intvar(1, 1), []  # need to return Expression
 
         _pow = base
         for _ in range(1,exp):
             _pow *= base
         return _pow,[]
 
-    def value(self):
+    def value(self) -> Optional[int]:
         """
         Returns:
             int: The power of the arguments, or None if the arguments are not assigned
         """
-        base, exp = argvals(self.args)
-        if base is None or exp is None:
+        base, exp = self.args
+        base_val = base.value()
+        if base_val is None:
             return None
 
-        return base**exp
+        return int(base_val**exp)  # exp >= 0, but int ** int is typed Any
 
-    def get_bounds(self):
+    def get_bounds(self) -> tuple[int, int]:
         """
         Returns the bounds of the Power global function
 
@@ -783,7 +802,7 @@ class Power(GlobalFunction):
             return 1, 1
 
         # exp is guaranteed to be a constant greater than 0
-        lb_base, ub_base = get_bounds(base)
+        lb_base, ub_base = base.get_bounds()
     
         bounds = [lb_base ** exp, ub_base ** exp]
         if lb_base < 0 < ub_base:
@@ -816,7 +835,8 @@ class Element(GlobalFunction):
             arr (ListLike[ExprLike]): List of expressions or constants to index into
             idx (Expression): Integer expression for the index (not a Boolean expression)
         """
-        assert isinstance(idx, Expression), f"Element(arr, idx) takes an integer expression as second argument, got {type(idx)}: {idx}"
+        if not isinstance(idx, Expression):
+            raise TypeError(f"Element(arr, idx) takes an integer expression as second argument, got {type(idx)}: {idx}")
         if idx.is_bool():
             raise TypeError(f"Element(arr, idx) takes an integer expression as second argument, not a boolean expression: {idx}")
         if isinstance(arr, np.ndarray):
@@ -826,9 +846,19 @@ class Element(GlobalFunction):
             raise TypeError("Element only supports 1D arrays. Use NDElement for multi-dimensional arrays.")
         assert len(arr) > 0, "Element: array should not be empty"
 
-        super().__init__("element", (arr, idx))
+        if isinstance(arr, NDVarArray):
+            nd_arr = arr
+        else:
+            nd_arr = cpm_array(arr)
 
-    def __getitem__(self, index):
+        super().__init__("element", (nd_arr, idx))
+
+    @property
+    def args(self) -> tuple[NDVarArray, Expression]:
+        """ READ-ONLY, well-typed argument of this global function"""
+        return self._args
+
+    def __getitem__(self, index: Any) -> NoReturn:
         raise CPMpyException("For using multi-dimensional Element, use comma-separated indices on the original array, e.g. instead of Arr[Idx1][Idx2], do Arr[Idx1, Idx2].")
 
     def value(self) -> Optional[int]:
@@ -946,7 +976,12 @@ class NDElement(GlobalFunction):
 
         super().__init__("nd_element", (nd_array, *tuple(indices)))
 
-    def __getitem__(self, index):
+    @property
+    def args(self) -> tuple[Any, ...]:  # better: tuple[NDVarArray, *tuple[Expression, ...]], needs Python 3.11+
+        """ READ-ONLY, well-typed argument of this global function"""
+        return self._args
+
+    def __getitem__(self, index: Any) -> NoReturn:
         raise CPMpyException("For using multi-dimensional Element, use comma-separated indices on the original array.")
 
     def value(self) -> Optional[int]:
@@ -1057,9 +1092,18 @@ class Count(GlobalFunction):
             raise TypeError(f"Count(arr, val) takes an array of expressions as first argument, not: {arr}")
         if is_any_list(val):
             raise TypeError(f"Count(arr, val) takes a numeric expression as second argument, not a list: {val}")
-        if isinstance(arr, np.ndarray):
-            arr = list(arr.flat)  # flatten multi-dimensional arrays
-        super().__init__("count", (arr, val))
+        arr_lst: tuple[int|Expression, ...]
+        if isinstance(arr, np.ndarray):  # flatten; tolist() makes python ints of an int array
+            arr_lst = tuple(arr.ravel().tolist()) if arr.dtype.kind in "iu" else npint2int(arr.flat)
+        else:
+            arr_lst = npint2int(arr)
+        val, = npint2int((val,))
+        super().__init__("count", (arr_lst, val))
+
+    @property
+    def args(self) -> tuple[tuple[int|Expression, ...], int|Expression]:
+        """ READ-ONLY, well-typed argument of this global function"""
+        return self._args
 
     def decompose(self) -> tuple[Expression, list[Expression]]:
         """
@@ -1079,14 +1123,11 @@ class Count(GlobalFunction):
             Optional[int]: The number of occurrences of val in arr, or None if val or any element in arr is not assigned
         """
         arr, val = self.args
-        vval = argval(val)
-        if vval is None:
+        vals = argvals_intexpr([*arr, val])
+        if vals is None:
             return None
 
-        varr = [argval(a) for a in arr]
-        if any(v is None for v in varr):
-            return None
-
+        *varr, vval = vals
         return sum((a == vval) for a in varr)
 
     def get_bounds(self) -> tuple[int, int]:
@@ -1120,9 +1161,18 @@ class Among(GlobalFunction):
             raise TypeError(f"Among takes as input two arrays, not: {arr} and {vals}")
         if any(isinstance(val, Expression) for val in vals):
             raise TypeError(f"Among takes a set of integer values as input, not {vals}")
-        if isinstance(arr, np.ndarray):
-            arr = list(arr.flat)  # flatten multi-dimensional arrays
-        super().__init__("among", (arr, vals))
+        arr_lst: tuple[int|Expression, ...]
+        if isinstance(arr, np.ndarray):  # flatten; tolist() makes python ints of an int array
+            arr_lst = tuple(arr.ravel().tolist()) if arr.dtype.kind in "iu" else npint2int(arr.flat)
+        else:
+            arr_lst = npint2int(arr)
+        vals_lst = tuple(np.asarray(vals).tolist())  # converts np ints to python ints
+        super().__init__("among", (arr_lst, vals_lst))
+
+    @property
+    def args(self) -> tuple[tuple[int|Expression, ...], tuple[int, ...]]:
+        """ READ-ONLY, well-typed argument of this global function"""
+        return self._args
 
     def decompose(self) -> tuple[Expression, list[Expression]]:
         """
@@ -1143,11 +1193,12 @@ class Among(GlobalFunction):
             Optional[int]: The number of variables in arr that take a value present in vals, or None if any element in arr is not assigned
         """
         arr, vals = self.args
-        varr = argvals(arr)  # recursive handling of nested structures
-        if any(v is None for v in varr):
+        varr = argvals_intexpr(arr)
+        if varr is None:
             return None
 
-        return int(sum(np.isin(varr, vals)))
+        vals_set = frozenset(vals)  # faster lookups below
+        return sum(var_val in vals_set for var_val in varr)
 
     def get_bounds(self) -> tuple[int, int]:
         """
@@ -1175,9 +1226,17 @@ class NValue(GlobalFunction):
         """
         if not is_any_list(arr):
             raise ValueError(f"NValue(arr) takes an array as input, not: {arr}")
-        if isinstance(arr, np.ndarray):
-            arr = list(arr.flat)  # flatten multi-dimensional arrays
-        super().__init__("nvalue", tuple(arr))
+        args: tuple[int|Expression, ...]
+        if isinstance(arr, np.ndarray):  # flatten; tolist() makes python ints of an int array
+            args = tuple(arr.ravel().tolist()) if arr.dtype.kind in "iu" else npint2int(arr.flat)
+        else:
+            args = npint2int(arr)
+        super().__init__("nvalue", args)
+
+    @property
+    def args(self) -> tuple[int|Expression, ...]:
+        """ READ-ONLY, well-typed argument of this global function"""
+        return self._args
 
     def decompose(self) -> tuple[Expression, list[Expression]]:
         """
@@ -1206,8 +1265,8 @@ class NValue(GlobalFunction):
         Returns:
             Optional[int]: The number of distinct values in the array, or None if any element in arr is not assigned
         """
-        vargs = [argval(a) for a in self.args]
-        if any(v is None for v in vargs):
+        vargs = argvals_intexpr(self.args)
+        if vargs is None:
             return None
 
         return len(set(vargs))
@@ -1242,9 +1301,17 @@ class NValueExcept(GlobalFunction):
             raise ValueError("NValueExcept takes an array as input")
         if not is_num(n):
             raise ValueError(f"NValueExcept takes an integer as second argument, but got {n} of type {type(n)}")
-        if isinstance(arr, np.ndarray):
-            arr = list(arr.flat)  # flatten multi-dimensional arrays
-        super().__init__("nvalue_except", (arr, n))
+        arr_lst: tuple[int|Expression, ...]
+        if isinstance(arr, np.ndarray):  # flatten; tolist() makes python ints of an int array
+            arr_lst = tuple(arr.ravel().tolist()) if arr.dtype.kind in "iu" else npint2int(arr.flat)
+        else:
+            arr_lst = npint2int(arr)
+        super().__init__("nvalue_except", (arr_lst, int(n)))  # make sure no np integer
+
+    @property
+    def args(self) -> tuple[tuple[int|Expression, ...], int]:
+        """ READ-ONLY, well-typed argument of this global function"""
+        return self._args
 
     def decompose(self) -> tuple[Expression, list[Expression]]:
         """
@@ -1270,8 +1337,8 @@ class NValueExcept(GlobalFunction):
             Optional[int]: The number of distinct values in the array, excluding value n, or None if any element in arr is not assigned
         """
         arr, n = self.args
-        varr = [argval(a) for a in arr]
-        if any(v is None for v in varr):
+        varr = argvals_intexpr(arr)
+        if varr is None:
             return None
 
         if n in varr:
