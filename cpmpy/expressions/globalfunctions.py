@@ -851,7 +851,7 @@ class Element(GlobalFunction):
         else:
             nd_arr = cpm_array(arr)
 
-        super().__init__("element", (nd_arr, idx))  # most likely already an NDVarArray
+        super().__init__("element", (nd_arr, idx))
 
     @property
     def args(self) -> tuple[NDVarArray, Expression]:
@@ -977,7 +977,7 @@ class NDElement(GlobalFunction):
         super().__init__("nd_element", (nd_array, *tuple(indices)))
 
     @property
-    def args(self) -> tuple[Any, ...]:  # (NDVarArray, *indices), which `tuple[NDVarArray, *tuple[Expression, ...]]` only expresses on Python 3.11+
+    def args(self) -> tuple[Any, ...]:  # better: tuple[NDVarArray, *tuple[Expression, ...]], needs Python 3.11+
         """ READ-ONLY, well-typed argument of this global function"""
         return self._args
 
@@ -1166,7 +1166,7 @@ class Among(GlobalFunction):
             arr_lst = arr.ravel().tolist() if arr.dtype.kind in "iu" else list(npint2int(arr.flat))
         else:
             arr_lst = list(npint2int(arr))
-        vals_lst = list(np.asarray(vals).tolist())  # converts np ints to python ints
+        vals_lst = np.asarray(vals).tolist()  # converts np ints to python ints
         super().__init__("among", (arr_lst, vals_lst))
 
     @property
