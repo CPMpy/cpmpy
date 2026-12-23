@@ -96,8 +96,8 @@ def load_wcnf(wcnf: Union[str, os.PathLike, TextIO], open:Callable=builtins.open
                 literals = map(int, parts[1:])
                 clause = [_get_var(i, vars) if i > 0 else ~_get_var(-i, vars)
                         for i in literals if i != 0]
-                # empty clause: cp.any([]) is the Python bool False, and ~False == -1
-                unsatisfied_soft_terms.append(weight * ~cp.any(clause) if clause else weight)
+                # empty clause: avoid cp.any([]) to become ~False :: -1
+                unsatisfied_soft_terms.append(weight * ~cp.any(clause) if len(clause) > 0 else weight)
 
         # WCNF/MaxSAT objective: minimize the sum of unsatisfied soft weights.
         if unsatisfied_soft_terms:
