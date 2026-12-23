@@ -1092,16 +1092,16 @@ class Count(GlobalFunction):
             raise TypeError(f"Count(arr, val) takes an array of expressions as first argument, not: {arr}")
         if is_any_list(val):
             raise TypeError(f"Count(arr, val) takes a numeric expression as second argument, not a list: {val}")
-        arr_lst: list[int|Expression]
+        arr_lst: tuple[int|Expression, ...]
         if isinstance(arr, np.ndarray):  # flatten; tolist() makes python ints of an int array
-            arr_lst = arr.ravel().tolist() if arr.dtype.kind in "iu" else list(npint2int(arr.flat))
+            arr_lst = tuple(arr.ravel().tolist()) if arr.dtype.kind in "iu" else npint2int(arr.flat)
         else:
-            arr_lst = list(npint2int(arr))
+            arr_lst = npint2int(arr)
         val, = npint2int((val,))
         super().__init__("count", (arr_lst, val))
 
     @property
-    def args(self) -> tuple[list[int|Expression], int|Expression]:
+    def args(self) -> tuple[tuple[int|Expression, ...], int|Expression]:
         """ READ-ONLY, well-typed argument of this global function"""
         return self._args
 
@@ -1161,16 +1161,16 @@ class Among(GlobalFunction):
             raise TypeError(f"Among takes as input two arrays, not: {arr} and {vals}")
         if any(isinstance(val, Expression) for val in vals):
             raise TypeError(f"Among takes a set of integer values as input, not {vals}")
-        arr_lst: list[int|Expression]
+        arr_lst: tuple[int|Expression, ...]
         if isinstance(arr, np.ndarray):  # flatten; tolist() makes python ints of an int array
-            arr_lst = arr.ravel().tolist() if arr.dtype.kind in "iu" else list(npint2int(arr.flat))
+            arr_lst = tuple(arr.ravel().tolist()) if arr.dtype.kind in "iu" else npint2int(arr.flat)
         else:
-            arr_lst = list(npint2int(arr))
-        vals_lst = np.asarray(vals).tolist()  # converts np ints to python ints
+            arr_lst = npint2int(arr)
+        vals_lst = tuple(np.asarray(vals).tolist())  # converts np ints to python ints
         super().__init__("among", (arr_lst, vals_lst))
 
     @property
-    def args(self) -> tuple[list[int|Expression], list[int]]:
+    def args(self) -> tuple[tuple[int|Expression, ...], tuple[int, ...]]:
         """ READ-ONLY, well-typed argument of this global function"""
         return self._args
 
@@ -1301,15 +1301,15 @@ class NValueExcept(GlobalFunction):
             raise ValueError("NValueExcept takes an array as input")
         if not is_num(n):
             raise ValueError(f"NValueExcept takes an integer as second argument, but got {n} of type {type(n)}")
-        arr_lst: list[int|Expression]
+        arr_lst: tuple[int|Expression, ...]
         if isinstance(arr, np.ndarray):  # flatten; tolist() makes python ints of an int array
-            arr_lst = arr.ravel().tolist() if arr.dtype.kind in "iu" else list(npint2int(arr.flat))
+            arr_lst = tuple(arr.ravel().tolist()) if arr.dtype.kind in "iu" else npint2int(arr.flat)
         else:
-            arr_lst = list(npint2int(arr))
+            arr_lst = npint2int(arr)
         super().__init__("nvalue_except", (arr_lst, int(n)))  # make sure no np integer
 
     @property
-    def args(self) -> tuple[list[int|Expression], int]:
+    def args(self) -> tuple[tuple[int|Expression, ...], int]:
         """ READ-ONLY, well-typed argument of this global function"""
         return self._args
 
