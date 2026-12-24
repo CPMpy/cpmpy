@@ -13,6 +13,10 @@ It also accepts named argument `time_limit=...` and any other keyword argument i
 
 It returns the number of solutions found.
 
+For solvers using the generic iterative implementation, decision variables retain
+the last solution found, even when the final search call proves that no more
+solutions exist.
+
 ## `solveAll()` examples
 
 In the following examples, we assume:
