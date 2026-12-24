@@ -94,7 +94,7 @@ import cpmpy as cp
 from ..exceptions import CPMpyException, IncompleteFunctionError, TypeError
 from .core import Expression, Operator, ExprLike, ListLike
 from .variables import intvar, cpm_array, NDVarArray, _NumVarImpl, NegBoolView
-from .utils import argval, is_num, is_int, eval_comparison, is_any_list, is_boolexpr, get_bounds, argvals, implies, argvals_intexpr, get_bounds_intexpr, npint2int
+from .utils import argval, is_int, eval_comparison, is_any_list, is_boolexpr, get_bounds, argvals, implies, argvals_intexpr, get_bounds_intexpr, npint2int
 
 
 class GlobalFunction(Expression):
@@ -1166,7 +1166,7 @@ class Among(GlobalFunction):
             arr_lst = tuple(arr.ravel().tolist()) if arr.dtype.kind in "iu" else npint2int(arr.flat)
         else:
             arr_lst = npint2int(arr)
-        vals_lst = tuple(np.asarray(vals).tolist())  # converts np ints to python ints
+        vals_lst = npint2int(vals)
         super().__init__("among", (arr_lst, vals_lst))
 
     @property
@@ -1299,8 +1299,8 @@ class NValueExcept(GlobalFunction):
         """
         if not is_any_list(arr):
             raise ValueError("NValueExcept takes an array as input")
-        if not is_num(n):
-            raise ValueError(f"NValueExcept takes an integer as second argument, but got {n} of type {type(n)}")
+        if not is_int(n):
+            raise TypeError(f"NValueExcept takes an integer as second argument, but got {n} of type {type(n)}")
         arr_lst: tuple[int|Expression, ...]
         if isinstance(arr, np.ndarray):  # flatten; tolist() makes python ints of an int array
             arr_lst = tuple(arr.ravel().tolist()) if arr.dtype.kind in "iu" else npint2int(arr.flat)
