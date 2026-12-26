@@ -44,7 +44,7 @@ def _get_var(i: int, vars_dict: dict[int, _BoolVarImpl]) -> _BoolVarImpl:
         cp.BoolVar: The CPMpy boolean decision variable matching to index `i`.
     """
     if i not in vars_dict:
-        vars_dict[i] = cp.boolvar(name=f"x{i}") # <- be carefull that name doesn't clash with generated variables during transformations / user variables
+        vars_dict[i] = cp.boolvar(name=f"x{i}") # <- be careful that name doesn't clash with generated variables during transformations / user variables
     return vars_dict[i]
 
 def load_wcnf(wcnf: Union[str, os.PathLike, TextIO], open:Callable=builtins.open) -> cp.Model:
@@ -96,11 +96,12 @@ def load_wcnf(wcnf: Union[str, os.PathLike, TextIO], open:Callable=builtins.open
                 literals = map(int, parts[1:])
                 clause = [_get_var(i, vars) if i > 0 else ~_get_var(-i, vars)
                         for i in literals if i != 0]
-                unsatisfied_soft_terms.append(weight * ~cp.any(clause))
+                # empty clause: avoid cp.any([]) to become ~False :: -1
+                unsatisfied_soft_terms.append(weight * ~cp.any(clause) if len(clause) > 0 else weight)
 
         # WCNF/MaxSAT objective: minimize the sum of unsatisfied soft weights.
         if unsatisfied_soft_terms:
-            model.minimize(sum(unsatisfied_soft_terms))
+            model.minimize(cp.sum(unsatisfied_soft_terms))
 
         setattr(model, "wcnf_max_var", nr_vars_declared if nr_vars_declared is not None else max(vars, default=0))
 
