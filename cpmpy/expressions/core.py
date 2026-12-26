@@ -99,7 +99,7 @@ import numpy as np
 import cpmpy as cp
 
 from .utils import is_num, is_any_list, flatlist, get_bounds, is_boolexpr, is_true_cst, is_false_cst, argvals, is_bool
-from ..exceptions import IncompleteFunctionError, TypeError
+from ..exceptions import UndefinedValueError, TypeError
 
 # Common typing helpers
 T = TypeVar("T")
@@ -716,7 +716,7 @@ class Comparison(Expression):
         """
         try:
             arg_vals = argvals(self.args)
-        except IncompleteFunctionError:
+        except UndefinedValueError:
             return False
 
         if any(a is None for a in arg_vals): return None

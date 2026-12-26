@@ -150,7 +150,7 @@ import numpy as np
 
 import cpmpy as cp
 
-from ..exceptions import IncompleteFunctionError, TypeError
+from ..exceptions import UndefinedValueError, TypeError
 from .core import Expression, BoolVal, ExprLike, BoolExprLike, ListLike
 from .variables import cpm_array, intvar, boolvar, _BoolVarImpl, NDVarArray, _NumVarImpl
 from .utils import all_pairs, is_bool, STAR, get_bounds, argvals, is_any_list, flatlist, is_num, is_int, is_boolexpr, implies, argval, is_true_cst, is_false_cst
@@ -190,12 +190,12 @@ class GlobalConstraint(Expression):
         """
         try:
             return self.value_or_undefined()
-        except IncompleteFunctionError:
+        except UndefinedValueError:
             return False
 
     def value_or_undefined(self) -> Optional[bool]:
         """
-        Like :meth:`value`, but raises IncompleteFunctionError if the value of an argument is undefined.
+        Like :meth:`value`, but raises UndefinedValueError if the value of an argument is undefined.
         Subclasses implement this one, users call :meth:`value`.
         """
         raise NotImplementedError(f"`value_or_undefined` is not implemented for {self}")

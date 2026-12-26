@@ -7,7 +7,7 @@ import cpmpy as cp
 from cpmpy.expressions.globalconstraints import GlobalConstraint
 from cpmpy.expressions.variables import _BoolVarImpl, _IntVarImpl
 from cpmpy.expressions.globalfunctions import GlobalFunction
-from cpmpy.exceptions import TypeError, NotSupportedError, IncompleteFunctionError
+from cpmpy.exceptions import TypeError, NotSupportedError, UndefinedValueError
 from cpmpy.expressions.utils import STAR, argvals, argval
 from cpmpy.solvers import CPM_minizinc
 from cpmpy.transformations.decompose_global import decompose_in_tree
@@ -2170,18 +2170,18 @@ class TestGlobal:
                 assert cp.Model(c, dur[0] == -1, ~is_present[0]).solve(solver=solver)
 
 
-class TestIncompleteFunctions:
+class TestUndefinedValues:
 
     def test_numeric_value_raises(self):
         a, b = cp.intvar(1, 2, shape=2)
         a._value, b._value = 1, 1
-        with pytest.raises(IncompleteFunctionError):
+        with pytest.raises(UndefinedValueError):
             (42 // (a - b)).value()
 
         arr = cp.cpm_array([1, 2, 3])
         i = cp.intvar(0, 5)
         i._value = 5
-        with pytest.raises(IncompleteFunctionError):
+        with pytest.raises(UndefinedValueError):
             arr[i].value()
 
     def test_numeric_sum_with_partial_raises(self):
@@ -2189,7 +2189,7 @@ class TestIncompleteFunctions:
         a, b = cp.intvar(1, 2, shape=2)
         x._value = 1
         a._value, b._value = 1, 1
-        with pytest.raises(IncompleteFunctionError):
+        with pytest.raises(UndefinedValueError):
             (x + (42 // (a - b))).value()
 
     def test_boolean_partial_as_first_child(self):
@@ -2221,7 +2221,7 @@ class TestIncompleteFunctions:
         i._value, p._value = 5, True
         cons = cp.AllDifferent(arr[i], 1)
         assert cons.value() is False
-        with pytest.raises(IncompleteFunctionError):
+        with pytest.raises(UndefinedValueError):
             cons.value_or_undefined()
         assert cp.Maximum([cons, p]).value() == 1
 

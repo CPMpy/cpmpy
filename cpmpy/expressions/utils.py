@@ -36,7 +36,7 @@ import math
 from collections.abc import Iterable  # for flatten
 from itertools import combinations
 from typing import TYPE_CHECKING, TypeGuard, Optional, overload, Final
-from cpmpy.exceptions import IncompleteFunctionError
+from cpmpy.exceptions import UndefinedValueError
 
 if TYPE_CHECKING:
     # only import for type checking
@@ -140,7 +140,7 @@ def argval(a):
     if hasattr(a, "value"):
         try:
             val = a.value()
-        except IncompleteFunctionError as e:
+        except UndefinedValueError as e:
             if isinstance(a, cp.expressions.core.Expression) and a.is_bool():
                 return False
             else:

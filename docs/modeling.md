@@ -440,7 +440,7 @@ print(f"arr: {arr.value()}, idx: {idx.value()}, val: {arr[idx].value()}")
 Integer division `x // y`, modulo `x % y`, and `Element` (`arr[idx]`) are partial: they are undefined for some inputs (divisor `0`, or an index outside the array). After solving, you can still ask for the value of a constraint that nests such a function:
 
 - On a Boolean expression, `.value()` follows *relational semantics*: if a nested partial function is undefined, the Boolean expression evaluates to `False`. So `(x // y >= 3).value()` is `False` when `y` is `0`, rather than raising.
-- On the undefined numeric expression, `.value()` raises `IncompleteFunctionError`. So `(x // y).value()` with `y.value() = 0` returns an error as the result is undefined. 
+- On the undefined numeric expression, `.value()` raises `UndefinedValueError`. So `(x // y).value()` with `y.value() = 0` returns an error as the result is undefined. 
 
 This matches how CPMpy (and the solver, after [safening](./api/transformations/safening.rst)) treat undefinedness in reified or nested constraints: the nearest Boolean parent becomes false, the unsafe argument is not forced in-bounds.
 
@@ -452,7 +452,7 @@ b = cp.boolvar(name="b")
 cons = x // y >= 3
 cp.Model(b == cons, y == 0).solve()  # b is False
 print(cons.value())          # False
-# print((x // y).value())    # IncompleteFunctionError
+# print((x // y).value())    # UndefinedValueError
 ```
 
 ## Objective functions
