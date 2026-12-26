@@ -450,7 +450,7 @@ import cpmpy as cp
 x, y = cp.intvar(0, 5, shape=2, name=("x","y"))
 b = cp.boolvar(name="b")
 cons = x // y >= 3
-cp.Model(cons, y == 0).solve() # b :: False allows for solution where y == 0
+cp.Model(b == cons, y == 0).solve()  # b is False
 print(cons.value())          # False
 # print((x // y).value())    # IncompleteFunctionError
 ```

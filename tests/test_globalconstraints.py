@@ -2215,6 +2215,16 @@ class TestIncompleteFunctions:
         p._value = False
         assert (arr[10 // (a - b)] == 1).implies(p).value() is True
 
+    def test_global_constraint_partial(self):
+        arr = cp.cpm_array([1, 2, 3])
+        i, p = cp.intvar(0, 5), cp.boolvar()
+        i._value, p._value = 5, True
+        cons = cp.AllDifferent(arr[i], 1)
+        assert cons.value() is False
+        with pytest.raises(IncompleteFunctionError):
+            cons.value_or_undefined()
+        assert cp.Maximum([cons, p]).value() == 1
+
 
 class TestBounds:
     def test_bounds_minimum(self):
@@ -2704,3 +2714,10 @@ def test_globals_in_expressions_init():
     for name, cls in classes:
         assert hasattr(expressions_module, name), f"Global function {name} is not imported in cpmpy.expressions.__init__"
         assert name in expressions_all, f"Global function {name} is not exported in cpmpy.expressions.__init__.__all__"
+
+def test_globals_value_or_undefined():
+    """Check that global constraints implement value_or_undefined(), GlobalConstraint.value() handles undefined arguments"""
+    for module in ("cpmpy.expressions.globalconstraints", "cpmpy.tools.xcsp3.globals"):
+        for name, cls in inspect.getmembers(importlib.import_module(module), inspect.isclass):
+            if issubclass(cls, GlobalConstraint) and cls is not GlobalConstraint:
+                assert cls.value is GlobalConstraint.value, f"{name}: implement value_or_undefined() instead of value()"
