@@ -1797,6 +1797,23 @@ class Xor(GlobalConstraint):
         return Xor(new_args)
 
 
+def _within_capacity(tasks: Iterable[tuple[int, int, int]], capacity: int) -> bool:
+    """Check resource usage over half-open intervals (start, end, demand)."""
+    # Aggregate simultaneous events before checking capacity. This handles
+    # handoffs and zero-duration jobs without scanning the full time horizon.
+    change: dict[int, int] = defaultdict(int)
+    for start, end, demand in tasks:
+        change[start] += demand
+        change[end] -= demand
+
+    load = 0
+    for t in sorted(change):
+        load += change[t]
+        if load > capacity:
+            return False
+    return capacity >= 0  # also when no task is present
+
+
 class Cumulative(GlobalConstraint):
     """
     Enforces that a set of tasks is scheduled such that the capacity of the resource is never exceeded and enforces:
@@ -1978,14 +1995,7 @@ class Cumulative(GlobalConstraint):
         if any(d < 0 for d in demand):
             return False
 
-        # ensure demand doesn't exceed capacity
-        lb, ub = min(start), max(end)
-        np_start, np_end = np.asanyarray(start), np.asanyarray(end) # eases check below
-        for t in range(lb, ub+1):
-            if capacity < sum(demand * ((np_start <= t) & (np_end > t))):
-                return False
-
-        return True
+        return _within_capacity(zip(start, end, demand), capacity)
 
 
 class Reservoir(GlobalConstraint):
@@ -2481,14 +2491,8 @@ class CumulativeOptional(GlobalConstraint):
         if any(p and d < 0 for d,p in zip(demand, is_present)):
             return False
 
-        # ensure demand doesn't exceed capacity
-        lb, ub = min(start), max(end)
-        np_start, np_end, np_present = np.asanyarray(start), np.asanyarray(end), np.asanyarray(is_present) # eases check below
-        for t in range(lb, ub+1):
-            if capacity < sum(demand * (np_present & (np_start <= t) & (np_end > t))):
-                return False
-
-        return True
+        tasks = ((s, e, d) for s, e, d, p in zip(start, end, demand, is_present) if p)
+        return _within_capacity(tasks, capacity)
 
 
 class NoOverlap(GlobalConstraint):

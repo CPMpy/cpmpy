@@ -1375,6 +1375,23 @@ class TestGlobal:
         assert  solve_return(cp.Model([], maximize=mi)) == 9
         assert  solve_return(cp.Model([], maximize=ma)) == 9
 
+    @pytest.mark.parametrize("optional", [False, True])
+    def test_cumulative_value_large_demand(self, optional):
+        # Each demand fits in int64 but their sum does not.
+        demand = np.array([2**62, 2**62], dtype=np.int64)
+        if optional:
+            cons = cp.CumulativeOptional([0, 0], [2, 1], demand=demand, capacity=2**62, is_present=[True, True])
+        else:
+            cons = cp.Cumulative([0, 0], [2, 1], demand=demand, capacity=2**62)
+        assert cons.value() is False
+
+    def test_cumulative_value_simultaneous_events(self):
+        # A handoff at time 0, a zero-duration job and an absent job.
+        assert cp.Cumulative([-2, 0, 0], [2, 3, 0], demand=[3, 3, 5], capacity=3).value()
+        assert cp.CumulativeOptional([-2, 0, 0, -1], [2, 3, 0, 2], end=[0, 3, 0, 1],
+                                     demand=[3, 3, 5, 4], capacity=3, is_present=[True, True, True, False]).value()
+        assert not cp.CumulativeOptional([0], [2], demand=1, capacity=-1, is_present=[False]).value()
+
     def test_cumulative_deepcopy(self):
         import numpy
         m = cp.Model()
