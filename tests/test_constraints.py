@@ -37,7 +37,7 @@ SAT_SOLVERS = {"pysdd"}
 EXCLUDE_GLOBAL = {
                   "pysdd": NUM_GLOBAL | {"Xor"},
                   "minizinc": {"IncreasingStrict"}, # bug #813 reported on libminizinc
-                  
+                  "pysat": {"Division", "Modulo"},  # pysat <= 1.9.dev16 uses PBLib, which leaks memory
                   }
 
 # Exclude certain operators for solvers.
