@@ -491,6 +491,11 @@ class TestLoader:
         with pytest.raises(ValueError):
             load(text)
 
+    def test_wcnf_empty_soft_clause_costs_its_weight(self):
+        model = load("p wcnf 1 2 10\n5 0\n3 1 0\n", format="wcnf")
+        assert model.solve()
+        assert model.objective_value() == 5
+
     def test_public_fixtures_are_attributed(self):
         with open(_fixture(ATTRIBUTION_FILE), "r") as f:
             attribution = f.read()
