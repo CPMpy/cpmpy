@@ -2302,7 +2302,29 @@ class TestBounds:
         assert lb == 1
         assert ub == 1
 
+    def test_pow_base_is_expression(self):
+        x = cp.intvar(-3, 3)
+        assert isinstance(x ** np.int64(2), cp.Power)
+        assert (x ** 0).decompose()[0].get_bounds() == (1, 1)
+        with pytest.raises(TypeError):
+            cp.Power(2, 3)  # `2 ** 3` is a Python constant, `2 ** x` is not supported
+        with pytest.raises(TypeError):
+            2 ** x
+        with pytest.raises(TypeError):
+            cp.Power(x, 2.7)  # no silent truncation of a float exponent
+
     
+    def test_among_values_stay_int(self):
+        x = cp.intvar(-3, 3)
+        vals = cp.Among([x], [np.uint64(1), -1]).args[1]
+        assert vals == (1, -1) and all(type(v) is int for v in vals)
+
+    def test_nvalue_except_non_integer_n(self):
+        x = cp.intvar(-3, 3)
+        for n in (1.7, 1.0, "a"):
+            with pytest.raises(TypeError):
+                cp.NValueExcept([x], n)
+
     def test_bounds_element(self):
         x = cp.intvar(-8, 8)
         y = cp.intvar(-7, -1)
