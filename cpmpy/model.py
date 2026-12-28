@@ -195,7 +195,7 @@ class Model(object):
             raise ValueError("time_limit must be positive")
 
         t0 = time.time()
-        if isinstance(solver, SolverInterface):
+        if isinstance(solver, type) and issubclass(solver, SolverInterface):
             # for advanced use, call its constructor with this model
             s = solver(self)
         else:
@@ -236,7 +236,7 @@ class Model(object):
         if kwargs and solver is None:
             raise NotSupportedError("Specify the solver when using kwargs, since they are solver-specific!")
 
-        if isinstance(solver, SolverInterface):
+        if isinstance(solver, type) and issubclass(solver, SolverInterface):
             # for advanced use, call its constructor with this model
             s = solver(self)
         else:

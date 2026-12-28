@@ -115,6 +115,12 @@ class TestModel:
 
         pytest.raises(ValueError, lambda : model.solve(solver="notasolver"))
 
+    def test_solver_class(self):
+        model = cp.Model(cp.any(cp.boolvar(shape=3)))
+        solver_cls = cp.SolverLookup.lookup()
+        assert model.solve(solver=solver_cls)
+        assert model.solveAll(solver=solver_cls) == 7
+
     def test_timeout_during_transform(self):
 
         # huge model with many consrtaints, should time out transformations
