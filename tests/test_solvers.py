@@ -370,6 +370,45 @@ class TestSolvers:
         ps = CPM_pindakaas(model)
         assert ps.solve()
 
+    @pytest.mark.skipif(not CPM_pindakaas.supported(),
+                        reason="pindakaas not installed")
+    def test_pindakaas_unsatisfiable_during_encoding(self):
+        """A constraint found unsatisfiable during encoding, sets `unsatisfiable`"""
+        x, y = cp.intvar(0, 3, shape=2, name=tuple("xy"))
+        s = CPM_pindakaas()
+        s += (x + y >= 10)
+        assert s.unsatisfiable
+        assert not s.solve()
+        assert s.status().exitstatus == ExitStatus.UNSATISFIABLE
+
+    @pytest.mark.skipif(not CPM_pindakaas.supported(),
+                        reason="pindakaas not installed")
+    def test_pindakaas_implied_integer_linear(self):
+        """Implied linear constraints over integer variables (regression test for a Pindakaas 0.6.1 bug, fixed in 0.7.0)"""
+        y = cp.intvar(0, 2, name="y")
+        z, b = cp.boolvar(shape=2, name=["z", "b"])
+        cons = [b.implies(y == 0), (~b).implies(y - 3 * z <= -1), (~b).implies(y - z >= 0), ~b]
+        for solver in ("ortools", "pindakaas"):
+            assert cp.Model(cons).solve(solver=solver), solver
+            assert y.value() >= 1 and z.value()
+
+    @pytest.mark.skipif(not CPM_pindakaas.supported(),
+                        reason="pindakaas not installed")
+    def test_pindakaas_implied_linear_large_domain(self):
+        """Implied and reified linear constraints over variables with a large domain (built on a binary encoding) and a small domain, compared with OR-Tools"""
+        x = cp.intvar(0, 5000, name="x")
+        w = cp.intvar(-300, 300, name="w")
+        y = cp.intvar(0, 2, name="y")
+        b = cp.boolvar(name="b")
+        window = [x >= 2500, x <= 2503, w >= 199, w <= 202]  # few solutions, to enumerate them
+        for cons in [b.implies(x + 2 * y >= 2503), (~b).implies(x - y == 2500), b == (x + w >= 2701),
+                     (~b).implies(w - y != 200), b.implies(2 * x - w <= 5000)]:
+            sols = {}
+            for solver in ("ortools", "pindakaas"):
+                found = []
+                cp.Model([cons] + window).solveAll(solver=solver, display=lambda: found.append(tuple(argvals([x, w, y, b]))))
+                sols[solver] = sorted(found)
+            assert sols["pindakaas"] == sols["ortools"], f"Different solutions for {cons}"
 
     @pytest.mark.skipif(not CPM_minizinc.supported(),
                         reason="MiniZinc not installed")
