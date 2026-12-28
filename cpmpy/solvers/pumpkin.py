@@ -349,7 +349,7 @@ class CPM_pumpkin(SolverInterface):
             obj_cons.append(ivar == obj_var)
             obj_var = ivar
 
-        self.add(safe_cons + decomp_cons + obj_cons)
+        self.add(safe_cons + decomp_cons + obj_cons, user_vars=False)
 
         # save objective function
         self._objective = obj_var
@@ -630,7 +630,7 @@ class CPM_pumpkin(SolverInterface):
             raise ValueError("Unexpected constraint:", cpm_expr)
 
 
-    def add(self, cpm_expr: NestedBoolExprLike) -> "CPM_pumpkin":
+    def add(self, cpm_expr: NestedBoolExprLike, user_vars: bool = True) -> "CPM_pumpkin":
         """
             Eagerly add a constraint to the underlying solver.
 
@@ -645,6 +645,8 @@ class CPM_pumpkin(SolverInterface):
 
             Arguments:
                 cpm_expr (NestedBoolExprLike): CPMpy expression, or list thereof
+                user_vars (bool): whether the variables of `cpm_expr` are user variables (default: True).
+                    Internal: solver interfaces set it to False for the constraints they create themselves.
 
             Returns:
                 self
@@ -653,7 +655,8 @@ class CPM_pumpkin(SolverInterface):
             return self # cannot post any more constraints once inconsistency is reached
 
         # add new user vars to the set
-        get_variables(cpm_expr, collect=self.user_vars)
+        if user_vars:
+            get_variables(cpm_expr, collect=self.user_vars)
 
         try:
             for con in self.transform(cpm_expr):

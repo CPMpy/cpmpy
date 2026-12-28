@@ -132,8 +132,8 @@ class CPM_pindakaas(SolverInterface):
         encoding Booleans registered), while Boolean variables are registered directly.
 
         :return: a new set containing only the Boolean user variables (integer user
-            variables replaced by their encoding Booleans), so that e.g. `solveAll`
-            behaves consistently.
+            variables replaced by their encoding Booleans), to read solutions from the solver.
+            `user_vars` itself is left unchanged.
         """
 
         # ensure all vars are known to solver
@@ -147,7 +147,7 @@ class CPM_pindakaas(SolverInterface):
                     self.solver_var(bv)
             else:
                 self.solver_var(cpm_var)
-        # the user vars should have all and only Booleans (e.g. to ensure solveAll behaves consistently)
+        # all and only Booleans, to read solutions from the solver
         return replace_int_user_vars(self.user_vars, self.ivarmap)
 
     def solve(self, time_limit: Optional[float] = None, assumptions: Optional[Iterable[_BoolVarImpl]] = None):
@@ -164,7 +164,7 @@ class CPM_pindakaas(SolverInterface):
         if time_limit is not None and time_limit <= 0:
             raise ValueError("Time limit must be positive")
 
-        self.user_vars = self._int2bool_user_vars()
+        self._bool_user_vars = self._int2bool_user_vars()
 
         time_limit_delta: Optional[timedelta] = None
         if time_limit is not None:
@@ -197,7 +197,7 @@ class CPM_pindakaas(SolverInterface):
             # translate solution values (of user specified variables only)
             if has_sol:
                 # fill in variable values
-                for cpm_var in self.user_vars:
+                for cpm_var in self._bool_user_vars:
                     # essentially `.solver_var`, but failing if new vars are added
                     if isinstance(cpm_var, NegBoolView):
                         lit = ~self._varmap[cpm_var._bv.name]
@@ -219,7 +219,7 @@ class CPM_pindakaas(SolverInterface):
                     enc._x._value = enc.decode()
 
             else:  # clear values of variables
-                for cpm_var in self.user_vars:
+                for cpm_var in self._bool_user_vars:
                     cpm_var._value = None
                 for enc in self.ivarmap.values():
                     enc._x._value = None
@@ -288,7 +288,7 @@ class CPM_pindakaas(SolverInterface):
         cpm_cons = int2bool(cpm_cons, self.ivarmap, encoding=self.encoding, csemap=self._csemap)
         return cpm_cons
 
-    def add(self, cpm_expr: NestedBoolExprLike) -> "CPM_pindakaas":
+    def add(self, cpm_expr: NestedBoolExprLike, user_vars: bool = True) -> "CPM_pindakaas":
         """
             Eagerly add a constraint to the underlying solver.
 
@@ -303,6 +303,8 @@ class CPM_pindakaas(SolverInterface):
 
             Arguments:
                 cpm_expr (NestedBoolExprLike): CPMpy expression, or list thereof
+                user_vars (bool): whether the variables of `cpm_expr` are user variables (default: True).
+                    Internal: solver interfaces set it to False for the constraints they create themselves.
 
             Returns:
                 self
@@ -313,7 +315,8 @@ class CPM_pindakaas(SolverInterface):
             return self
 
         # add new user vars to the set
-        get_variables(cpm_expr, collect=self.user_vars)
+        if user_vars:
+            get_variables(cpm_expr, collect=self.user_vars)
 
         # transform and post the constraints
         try:

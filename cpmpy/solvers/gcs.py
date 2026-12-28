@@ -427,7 +427,7 @@ class CPM_gcs(SolverInterface):
                                                supported_reified=self.supported_reified_global_constraints,
                                                csemap=self._csemap)
         obj_var, obj_cons = get_or_make_var(obj) # do not pass csemap here, we will still transform obj_var == obj...
-        self.add(decomp_cons + obj_cons)
+        self.add(decomp_cons + obj_cons, user_vars=False)
 
         self.objective_var = obj_var
 
@@ -471,7 +471,7 @@ class CPM_gcs(SolverInterface):
         cpm_cons = only_bv_reifies(cpm_cons, csemap=self._csemap)
         return cpm_cons
     
-    def add(self, cpm_expr: NestedBoolExprLike) -> "CPM_gcs":
+    def add(self, cpm_expr: NestedBoolExprLike, user_vars: bool = True) -> "CPM_gcs":
         """
         Post a (list of) CPMpy constraints(=expressions) to the solver
         Note that we don't store the constraints in a cpm_model,
@@ -480,12 +480,15 @@ class CPM_gcs(SolverInterface):
 
             Arguments:
                 cpm_expr (NestedBoolExprLike): CPMpy constraint, or list thereof
+                user_vars (bool): whether the variables of `cpm_expr` are user variables (default: True).
+                    Internal: solver interfaces set it to False for the constraints they create themselves.
 
             Returns:
                 self
         """
         # add new user vars to the set
-        get_variables(cpm_expr, collect=self.user_vars)
+        if user_vars:
+            get_variables(cpm_expr, collect=self.user_vars)
 
         for con in self.transform(cpm_expr):
             if isinstance(con, _BoolVarImpl):
@@ -553,10 +556,10 @@ class CPM_gcs(SolverInterface):
                             # lt == x < y
                             # gt == x > y
                             lt_bool, gt_bool = boolvar(shape=2)
-                            self.add((lhs < rhs) == lt_bool)
-                            self.add((lhs > rhs) == gt_bool)
+                            self.add((lhs < rhs) == lt_bool, user_vars=False)
+                            self.add((lhs > rhs) == gt_bool, user_vars=False)
                             if fully_reify:
-                                self.add((~bool_lhs).implies(lhs == rhs))
+                                self.add((~bool_lhs).implies(lhs == rhs), user_vars=False)
                             self.gcs.post_or_reif(self.solver_vars([lt_bool, gt_bool]), reif_var, False)
                         else:
                             raise NotImplementedError("Not currently supported by Glasgow Constraint Solver API '{}' {}".format)
@@ -669,7 +672,7 @@ class CPM_gcs(SolverInterface):
             elif isinstance(con, GlobalConstraint):
                 # GCS also has SmartTable, Regular Language Membership, Knapsack constraints
                 # which could be added in future. 
-                self.add(con.decompose())  # assumes a decomposition exists...
+                self.add(con.decompose(), user_vars=False)  # assumes a decomposition exists...
             else:
                 # Hopefully we don't end up here.
                 raise NotImplementedError(con)

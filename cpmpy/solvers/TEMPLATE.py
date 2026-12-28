@@ -343,7 +343,7 @@ class CPM_template(SolverInterface):
         # [GUIDELINE] after this, the objective will be a variable, sum, wsum or supported global function
         obj, flat_cons = flatten_objective(obj, csemap=self._csemap)
 
-        self.add(safe_cons + decomp_cons + flat_cons)
+        self.add(safe_cons + decomp_cons + flat_cons, user_vars=False)
 
         # make native objective expression and post
         tpl_obj = self._make_numexpr(obj)
@@ -426,7 +426,7 @@ class CPM_template(SolverInterface):
         # ...
         return cpm_cons
 
-    def add(self, cpm_expr: NestedBoolExprLike) -> "CPM_template":
+    def add(self, cpm_expr: NestedBoolExprLike, user_vars: bool = True) -> "CPM_template":
         """
             Eagerly add a constraint to the underlying solver.
 
@@ -441,13 +441,16 @@ class CPM_template(SolverInterface):
 
             Arguments:
                 cpm_expr (NestedBoolExprLike): CPMpy expression, or list thereof
+                user_vars (bool): whether the variables of `cpm_expr` are user variables (default: True).
+                    Internal: solver interfaces set it to False for the constraints they create themselves.
 
             Returns:
                 self
         """
 
         # add new user vars to the set
-        get_variables(cpm_expr, collect=self.user_vars)
+        if user_vars:
+            get_variables(cpm_expr, collect=self.user_vars)
 
         # transform and post the constraints
         for con in self.transform(cpm_expr):

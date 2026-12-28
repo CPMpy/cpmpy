@@ -455,7 +455,7 @@ class CPM_exact(SolverInterface):
         obj, flat_cons = flatten_objective(obj, csemap=self._csemap)
         obj = only_positive_bv_wsum(obj)  # remove negboolviews
 
-        self.add(safe_cons + decomp_cons + flat_cons)
+        self.add(safe_cons + decomp_cons + flat_cons, user_vars=False)
 
         # make objective function or variable and post
         xct_cfvars,xct_rhs = self._make_numexpr(obj,0)
@@ -551,7 +551,7 @@ class CPM_exact(SolverInterface):
     def is_multiplication(cpm_expr):  # helper function (Multiplication is GlobalFunction name 'mul')
         return isinstance(cpm_expr, Multiplication)
 
-    def add(self, cpm_expr: NestedBoolExprLike) -> "CPM_exact":
+    def add(self, cpm_expr: NestedBoolExprLike, user_vars: bool = True) -> "CPM_exact":
         """
             Eagerly add a constraint to the underlying solver.
 
@@ -566,13 +566,16 @@ class CPM_exact(SolverInterface):
 
         Arguments:
             cpm_expr (NestedBoolExprLike): CPMpy expression, or list thereof
+            user_vars (bool): whether the variables of `cpm_expr` are user variables (default: True).
+                Internal: solver interfaces set it to False for the constraints they create themselves.
 
         Returns:
             self
         """
 
         # add new user vars to the set
-        get_variables(cpm_expr, collect=self.user_vars)
+        if user_vars:
+            get_variables(cpm_expr, collect=self.user_vars)
 
         # transform and post the constraints
         for con in self.transform(cpm_expr):

@@ -89,6 +89,18 @@ class TestSolveAll:
         except NotSupportedError:
             pytest.skip(reason=f"{solver} does not support finding all optimal solutions")
 
+    def test_solveall_empty_model(self, solver):
+        # an empty model has exactly one solution: the empty assignment
+        kwargs = dict()
+        if solver in ("gurobi", "cplex"):
+            kwargs["solution_limit"] = 10
+        elif solver == "hexaly":
+            kwargs["time_limit"] = 5
+        try:
+            assert cp.Model().solveAll(solver=solver, **kwargs) == 1
+        except NotSupportedError:
+            pytest.skip(reason=f"{solver} does not support decision problems (solveAll)")
+
     def test_solve_all_keywords(self):
         a, b = cp.boolvar(shape=2)
         m = cp.Model(a | b)

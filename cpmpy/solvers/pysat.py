@@ -239,8 +239,8 @@ class CPM_pysat(SolverInterface):
         encoding Booleans registered), while Boolean variables are registered directly.
 
         :return: a new set containing only the Boolean user variables (integer user
-            variables replaced by their encoding Booleans), so that e.g. `solveAll`
-            behaves consistently.
+            variables replaced by their encoding Booleans), to read solutions from the solver.
+            `user_vars` itself is left unchanged.
         """
         # ensure all vars are known to solver
         for cpm_var in self.user_vars:
@@ -253,7 +253,7 @@ class CPM_pysat(SolverInterface):
                     self.solver_var(bv)
             else:
                 self.solver_var(cpm_var)
-        # the user vars should have all and only Booleans (e.g. to ensure solveAll behaves consistently)
+        # all and only Booleans, to read solutions from the solver
         return replace_int_user_vars(self.user_vars, self.ivarmap)
 
     def solve(self, time_limit:Optional[float]=None, assumptions:Optional[Iterable[_BoolVarImpl]]=None):
@@ -271,7 +271,7 @@ class CPM_pysat(SolverInterface):
                             Note: the PySAT interface is statefull, so you can incrementally call solve() with assumptions and it will reuse learned clauses
         """
 
-        self.user_vars = self._int2bool_user_vars()
+        self._bool_user_vars = self._int2bool_user_vars()
 
         if assumptions is None:
             pysat_assum_vars = [] # default if no assumptions
@@ -339,7 +339,7 @@ class CPM_pysat(SolverInterface):
         if has_sol:
             sol = frozenset(sol)  # to speed up lookup
             # fill in variable values
-            for cpm_var in self.user_vars:
+            for cpm_var in self._bool_user_vars:
                 if isinstance(cpm_var, _BoolVarImpl):
                     lit = self.solver_var(cpm_var)
                     if lit in sol:
@@ -357,7 +357,7 @@ class CPM_pysat(SolverInterface):
                 enc._x._value = enc.decode()
 
         else: # clear values of variables
-            for cpm_var in self.user_vars:
+            for cpm_var in self._bool_user_vars:
                 cpm_var._value = None
             for enc in self.ivarmap.values():
                 enc._x._value = None
@@ -434,7 +434,7 @@ class CPM_pysat(SolverInterface):
         cpm_cons = only_positive_coefficients(cpm_cons)
         return cpm_cons
 
-    def add(self, cpm_expr: NestedBoolExprLike) -> "CPM_pysat":
+    def add(self, cpm_expr: NestedBoolExprLike, user_vars: bool = True) -> "CPM_pysat":
         """
             Eagerly add a constraint to the underlying solver.
 
@@ -452,12 +452,15 @@ class CPM_pysat(SolverInterface):
 
             Arguments:
                 cpm_expr (NestedBoolExprLike): CPMpy expression, or list thereof
+                user_vars (bool): whether the variables of `cpm_expr` are user variables (default: True).
+                    Internal: solver interfaces set it to False for the constraints they create themselves.
 
             Returns:
                 self
         """
         # add new user vars to the set
-        get_variables(cpm_expr, collect=self.user_vars)
+        if user_vars:
+            get_variables(cpm_expr, collect=self.user_vars)
 
         # transform and post the constraints
         for con in self.transform(cpm_expr):
