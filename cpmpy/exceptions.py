@@ -28,9 +28,11 @@ class NotSupportedError(CPMpyException):
     '''Raised when a solver does not support a certain feature'''
     pass
 
-class IncompleteFunctionError(CPMpyException):
-    '''Raised when an expression's value is not defined for its sub-expressions (e.g. `x div y` where `y` is assigned 0)'''
+class UndefinedValueError(CPMpyException):
+    '''Raised when the value of an expression is undefined (e.g. `x div y` where `y` is assigned 0)'''
     pass
+
+IncompleteFunctionError = UndefinedValueError  # old name, for backwards compatibility
 
 class TypeError(CPMpyException):
     '''Raised when an expression receives sub-expressions of the wrong type'''

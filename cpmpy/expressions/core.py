@@ -72,6 +72,7 @@ from __future__ import annotations
     - :func:`~cpmpy.expressions.core.Expression.value`    
         computes the value of this expression, by calling .value() on its
         subexpressions and doing the appropriate computation
+        Boolean expressions follow the relational semantics: False if the value of a subexpression is undefined
         this is used to conveniently print variable values, objective values
         and any other expression value (e.g. during debugging).
 
@@ -98,7 +99,7 @@ import numpy as np
 import cpmpy as cp
 
 from .utils import is_num, is_any_list, flatlist, get_bounds, is_boolexpr, is_true_cst, is_false_cst, argvals, is_bool
-from ..exceptions import TypeError
+from ..exceptions import UndefinedValueError, TypeError
 
 # Common typing helpers
 T = TypeVar("T")
@@ -706,10 +707,17 @@ class Comparison(Expression):
             return repr(self.args[0]) == repr(self.args[1])
         return super().__bool__() # default to exception
 
-    # return the value of the expression
-    # optional, default: None
     def value(self) -> Optional[bool]:
-        arg_vals = argvals(self.args)
+        """
+        Returns the value of the comparison, or None if not everything has a value.
+
+        Follows the relational semantics, like the solvers do (see :mod:`cpmpy.transformations.safening`):
+        if the value of an argument is undefined, e.g. `Arr[idx]` with `idx` out of range, the comparison is False.
+        """
+        try:
+            arg_vals = argvals(self.args)
+        except UndefinedValueError:
+            return False
 
         if any(a is None for a in arg_vals): return None
         if   self.name == "==": return arg_vals[0] == arg_vals[1]

@@ -51,6 +51,9 @@
             def decompose(self):
                 return (self.args[0] + self.args[1]), []  # the decomposition
 
+            def value(self):
+                return argval(self.args[0]) + argval(self.args[1])
+
     Objective-only :class:`FloatSum`
     -------------------------------
 
@@ -91,7 +94,7 @@ from typing import Any, Optional, Iterable, NoReturn, Final, cast
 import numpy as np
 import cpmpy as cp
 
-from ..exceptions import CPMpyException, IncompleteFunctionError, TypeError
+from ..exceptions import CPMpyException, UndefinedValueError, TypeError
 from .core import Expression, Operator, ExprLike, ListLike
 from .variables import intvar, cpm_array, NDVarArray, _NumVarImpl, NegBoolView
 from .utils import argval, is_num, is_int, eval_comparison, is_any_list, is_boolexpr, get_bounds, argvals, implies, argvals_intexpr, get_bounds_intexpr, npint2int
@@ -114,7 +117,9 @@ class GlobalFunction(Expression):
 
     def value(self) -> Optional[int]:
         """
-        Returns whether the global function can be evaluated under the current variable assignment.
+        Returns the value of the global function under the current variable assignment.
+
+        Raises UndefinedValueError if the value is undefined, e.g. `Arr[idx]` with `idx` out of range.
 
         Returns:
             Optional[int]: The numeric value when all variables within its scope are assigned;
@@ -593,9 +598,7 @@ class Division(GlobalFunction):
         try:
             return int(x / y)  # integer division, rounding towards zero
         except ZeroDivisionError:
-            raise IncompleteFunctionError(f"Division by zero during value computation for expression {self}"
-                                          + "\n Use argval(expr) to get the value of expr with relational "
-                                            "semantics.")
+            raise UndefinedValueError(f"Division by zero during value computation for expression {self}")
 
     def get_bounds(self):
         """
@@ -689,9 +692,7 @@ class Modulo(GlobalFunction):
         try:  # modulo defined with integer division
             return x - (y * int(x / y))
         except ZeroDivisionError:
-            raise IncompleteFunctionError(f"Division by zero during value computation for expression {self}"
-                                          + "\n Use argval(expr) to get the value of expr with relational "
-                                            "semantics.")
+            raise UndefinedValueError(f"Division by zero during value computation for expression {self}")
 
     def get_bounds(self):
         """
@@ -844,8 +845,7 @@ class Element(GlobalFunction):
             return None
 
         if vidx < 0 or vidx >= len(arr):
-            raise IncompleteFunctionError(f"Index {vidx} out of range for array of length {len(arr)} while calculating value for expression {self}"
-                                            + "\n Use argval(expr) to get the value of expr with relational semantics.")
+            raise UndefinedValueError(f"Index {vidx} out of range for array of length {len(arr)} while calculating value for expression {self}")
         return argval(arr[vidx])  # can be None
 
     def decompose(self) -> tuple[Expression, list[Expression]]:
@@ -962,10 +962,7 @@ class NDElement(GlobalFunction):
             return None
         for v, dim in zip(vidxs, arr.shape):
             if v < 0 or v >= dim:
-                raise IncompleteFunctionError(
-                    f"Index {v} out of range for dimension size {dim} while calculating value for expression {self}"
-                    + "\n Use argval(expr) to get the value of expr with relational semantics."
-                )
+                raise UndefinedValueError(f"Index {v} out of range for dimension size {dim} while calculating value for expression {self}")
         return argval(arr[tuple(vidxs)])
 
     def decompose(self) -> tuple[Expression, list[Expression]]:
