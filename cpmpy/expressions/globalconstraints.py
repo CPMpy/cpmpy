@@ -1431,7 +1431,8 @@ class MDD(GlobalConstraint):
         for id1, level in levels.items():
             if level == n:
                 continue
-            domain = range(arr[level].lb, arr[level].ub + 1)
+            lb, ub = get_bounds(arr[level])
+            domain = range(lb, ub + 1)
             for v in domain:
                 if v not in extended_mapping[id1]:
                     extended_mapping[id1][v] = dummy_nodes[level]
@@ -1447,7 +1448,8 @@ class MDD(GlobalConstraint):
                 dummy = dummy_nodes[level - 1]
                 levels[dummy] = level
                 next_dummy = dummy_nodes[level]
-                domain = range(arr[level].lb, arr[level].ub + 1)
+                lb, ub = get_bounds(arr[level])
+                domain = range(lb, ub + 1)
                 for v in domain:
                     extended_mapping[dummy][v] = next_dummy
                     invalid_edges.add((dummy, v))
