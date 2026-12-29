@@ -517,8 +517,8 @@ class CPM_choco(SolverInterface):
         elif isinstance(cpm_expr, Comparison):
             lhs, rhs = cpm_expr.args
             op = "=" if cpm_expr.name == "==" else cpm_expr.name
-            if is_boolexpr(lhs) and is_boolexpr(rhs): #boolean equality -- Reification
-                if isinstance(lhs, _BoolVarImpl) and isinstance(lhs, _BoolVarImpl):
+            if lhs.is_bool() and is_boolexpr(rhs): #boolean equality -- Reification
+                if isinstance(lhs, _BoolVarImpl) and isinstance(rhs, _BoolVarImpl):
                     return self.chc_model.all_equal(self.solver_vars([lhs, rhs]))
                 elif isinstance(lhs, _BoolVarImpl):
                     return self._get_constraint(rhs).reify_with(self.solver_var(lhs))

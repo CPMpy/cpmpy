@@ -97,7 +97,7 @@ from typing import Any, Final, Optional, TypeAlias, TypeVar, Union, Sequence, It
 import numpy as np
 import cpmpy as cp
 
-from .utils import is_num, is_any_list, flatlist, get_bounds, is_boolexpr, is_true_cst, is_false_cst, argvals, is_bool
+from .utils import is_num, is_any_list, flatlist, get_bounds, is_boolexpr, is_true_cst, is_false_cst, argval, argvals, eval_comparison, is_bool
 from ..exceptions import TypeError
 
 # Common typing helpers
@@ -682,20 +682,31 @@ class Comparison(Expression):
     """
     allowed: Final = frozenset({'==', '!=', '<=', '<', '>=', '>'})
 
-    def __init__(self, name: str, left: ExprLike, right: ExprLike) -> None:
+    def __init__(self, name: str, left: Expression, right: ExprLike) -> None:
         """
         Arguments:
             name (str): Comparison operator (one of :attr:`Comparison.allowed`)
-            left (ExprLike): Left-hand side (expression or constant)
+            left (Expression): Left-hand side expression
             right (ExprLike): Right-hand side (expression or constant)
-        
-        We expect at least one of the two to be an :class:`Expression`.
         """
         assert (name in Comparison.allowed), f"Symbol {name} not allowed"
-        super().__init__(name, (left, right))
+        if not isinstance(left, Expression):
+            raise TypeError(f"Left-hand side of a comparison must be an Expression, got {left} of type {type(left)}")
+        if isinstance(right, np.generic):
+            right = right.item()  # numpy constant to Python
+        if isinstance(right, bool) and not left.is_bool():
+            right = int(right)  # integer comparison: store True/False as 1/0
+
+        args: tuple[Expression, int|Expression] = (left, right)
+        super().__init__(name, args)
+
+    @property
+    def args(self) -> tuple[Expression, int|Expression]:
+        """ READ-ONLY, well-typed arguments of this comparison"""
+        return self._args
 
     def __repr__(self) -> str:
-        if all(isinstance(x, Expression) for x in self.args):
+        if isinstance(self.args[1], Expression):
             return "({}) {} ({})".format(self.args[0], self.name, self.args[1]) 
         # if not: prettier printing without braces
         return "{} {} {}".format(self.args[0], self.name, self.args[1]) 
@@ -709,16 +720,17 @@ class Comparison(Expression):
     # return the value of the expression
     # optional, default: None
     def value(self) -> Optional[bool]:
-        arg_vals = argvals(self.args)
-
-        if any(a is None for a in arg_vals): return None
-        if   self.name == "==": return arg_vals[0] == arg_vals[1]
-        elif self.name == "!=": return arg_vals[0] != arg_vals[1]
-        elif self.name == "<":  return arg_vals[0] < arg_vals[1]
-        elif self.name == "<=": return arg_vals[0] <= arg_vals[1]
-        elif self.name == ">":  return arg_vals[0] > arg_vals[1]
-        elif self.name == ">=": return arg_vals[0] >= arg_vals[1]
-        return None # default
+        lhs, rhs = self.args
+        # TODO once #1086 is merged, replace the untyped argval() by:
+        #   try:
+        #       lval = lhs.value()
+        #       rval = rhs.value() if isinstance(rhs, Expression) else rhs
+        #   except UndefinedValueError:
+        #       return False
+        lval, rval = argval(lhs), argval(rhs)
+        if lval is None or rval is None:
+            return None
+        return eval_comparison(self.name, lval, rval)
 
 
 class Operator(Expression):

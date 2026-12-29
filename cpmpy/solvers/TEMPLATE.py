@@ -480,7 +480,7 @@ class CPM_template(SolverInterface):
                 #       need case by case analysis here. Note that if your solver does not support full-reification,
                 #       you can rely on the transformation only_implies to convert all reifications to half-reification
                 #       for more information, please reach out on github!
-                if con.name == "==" and is_boolexpr(lhs) and is_boolexpr(rhs): # reification
+                if con.name == "==" and lhs.is_bool() and is_boolexpr(rhs): # reification
                     bv, subexpr = lhs, rhs
                     assert isinstance(lhs, _BoolVarImpl), "lhs of reification should be var because of only_bv_reifies"
 

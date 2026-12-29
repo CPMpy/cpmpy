@@ -53,7 +53,7 @@ def only_numexpr_equality(constraints, supported=frozenset(), csemap=None):
             
         elif isinstance(cpm_expr, Comparison):
             lhs, rhs = cpm_expr.args
-            if cpm_expr.name == "==" and is_boolexpr(lhs) and is_boolexpr(rhs): # reification
+            if cpm_expr.name == "==" and lhs.is_bool() and is_boolexpr(rhs): # reification
                 if not isinstance(lhs, _BoolVarImpl):  # expr == bv
                     idx = 0
                 elif not isinstance(rhs, _BoolVarImpl):  # bv == expr

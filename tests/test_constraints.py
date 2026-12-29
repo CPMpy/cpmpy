@@ -4,7 +4,7 @@ import cpmpy as cp
 import numpy as np
 from cpmpy import Model, SolverLookup, BoolVal
 from cpmpy.expressions.utils import argval, is_num, eval_comparison, get_bounds
-from cpmpy.expressions.core import Comparison, Operator
+from cpmpy.expressions.core import Comparison, Expression, Operator
 from cpmpy.expressions.globalconstraints import GlobalConstraint
 from cpmpy.expressions.globalfunctions import GlobalFunction
 
@@ -107,6 +107,8 @@ def comp_constraints(solver):
                 if solver in SAT_SOLVERS and not is_num(rhs):
                     continue
                 for x,y in [(numexpr,rhs), (rhs,numexpr)]:
+                    if not isinstance(x, Expression):
+                        continue  # the lhs is always an Expression
                     # check if the constraint we are trying to construct is always UNSAT
                     if any(eval_comparison(comp_name, xb,yb) for xb in get_bounds(x) for yb in get_bounds(y)):
                         yield Comparison(comp_name, x, y)

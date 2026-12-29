@@ -78,7 +78,7 @@ from ..exceptions import TransformationNotImplementedError
 from ..expressions.core import Comparison, Expression, ListLike, Operator, BoolVal
 from ..expressions.globalconstraints import GlobalConstraint, DirectConstraint, AllDifferent, Table, InDomain, Regular, Circuit, ShortTable
 from ..expressions.globalfunctions import GlobalFunction, Element
-from ..expressions.utils import is_boolexpr, is_num, eval_comparison, get_bounds, is_true_cst, is_false_cst
+from ..expressions.utils import is_boolexpr, is_num, eval_comparison, is_true_cst, is_false_cst
 from ..expressions.variables import _BoolVarImpl, boolvar, NegBoolView, _NumVarImpl
 from .int2bool import IntVarEnc, _encode_int_var
 
@@ -158,7 +158,7 @@ def linearize_constraint(lst_of_expr, supported={"sum","wsum","->"}, reified=Fal
                             # need to write as big-M
                             assert lin_lhs.name in frozenset({'sum', 'wsum'}), f"Expected sum or wsum as lhs of rhs of implication constraint, but got {lin_lhs}"
                             assert is_num(lin_rhs)
-                            lb, ub = get_bounds(lin_lhs)
+                            lb, ub = lin_lhs.get_bounds()
                             if lin.name == "<=":
                                 M = lin_rhs - ub # subtracting M from lhs will always satisfy the implied constraint
                                 lin_lhs += M * ~cond
@@ -465,8 +465,8 @@ def canonical_comparison(lst_of_expr: ListLike[Expression]) -> list[Expression]:
             if isinstance(lhs, Comparison) and is_boolexpr(rhs):
                 assert cpm_expr.name == "==", "Expected a reification of a comparison here, but got {}".format(cpm_expr.name)
                 (lhs,) = canonical_comparison((lhs,))
-            elif is_num(lhs) or isinstance(lhs, _NumVarImpl) or (isinstance(lhs, Operator) and lhs.name in {"sum", "wsum", "sub"}):
-                if lhs.name == "sub":
+            elif isinstance(lhs, _NumVarImpl) or (isinstance(lhs, Operator) and lhs.name in {"sum", "wsum", "sub"}):
+                if isinstance(lhs, Operator) and lhs.name == "sub":
                     lhs = Operator("wsum", [[1,-1],lhs.args])
                 # bring all vars to lhs
                 lhs2 = []
@@ -486,47 +486,36 @@ def canonical_comparison(lst_of_expr: ListLike[Expression]) -> list[Expression]:
                                     sum(-a * b for a, b in zip(rhs.args[0], rhs.args[1])
                                     if not isinstance(b, _NumVarImpl))
                 
-                # 2) add collected variables to lhs
-                if isinstance(lhs, _NumVarImpl) or (isinstance(lhs, Operator) and (lhs.name == "sum" or lhs.name == "wsum")):
-                    lhs = Operator("sum", [lhs, lhs2])
-                else:
-                    raise ValueError(f"unexpected expression on lhs of expression, should be sum, wsum or intvar but got {lhs}")
-
-                assert not is_num(lhs), "lhs cannot be an integer at this point!"
+                # 2) add collected variables to lhs, this can create a wsum
+                lhs = Operator("sum", [lhs, lhs2])
 
                 # bring all const to rhs
-                if isinstance(lhs, Operator):
-                    if lhs.name == "sum":
-                        new_args = []
-                        for i, arg in enumerate(lhs.args):
-                            if is_num(arg):
-                                rhs -= arg
-                            else:
-                                new_args.append(arg)
-                        if len(new_args) == 0: # edge case where all args are constants...
-                            newlist.append(cp.BoolVal(eval_comparison(cpm_expr.name, 0, rhs)))
-                            continue
+                if lhs.name == "sum":
+                    new_args = []
+                    for i, arg in enumerate(lhs.args):
+                        if is_num(arg):
+                            rhs -= arg
                         else:
-                            lhs = Operator("sum", new_args)
-
-                    elif lhs.name == "wsum":
-                        new_weights, new_args = [], []
-                        for i, (w, arg) in enumerate(zip(*lhs.args)):
-                            if is_num(arg):
-                                rhs -= w * arg
-                            else:
-                                new_weights.append(w)
-                                new_args.append(arg)
-                        if len(new_args) == 0: # edge case where all args are constants...
-                            newlist.append(cp.BoolVal(eval_comparison(cpm_expr.name, 0, rhs)))
-                            continue
-                        else:
-                            lhs = Operator("wsum", [new_weights, new_args])
+                            new_args.append(arg)
+                    if len(new_args) == 0: # edge case where all args are constants...
+                        newlist.append(cp.BoolVal(eval_comparison(cpm_expr.name, 0, rhs)))
+                        continue
                     else:
-                        raise ValueError(f"lhs should be sum or wsum, but got {lhs}")
-                else:
-                    assert isinstance(lhs, _NumVarImpl), f"Expected variable here, but got {lhs} in expression {cpm_expr}"
-                    lhs = Operator("sum", [lhs])
+                        lhs = Operator("sum", new_args)
+
+                else:  # wsum
+                    new_weights, new_args = [], []
+                    for i, (w, arg) in enumerate(zip(*lhs.args)):
+                        if is_num(arg):
+                            rhs -= w * arg
+                        else:
+                            new_weights.append(w)
+                            new_args.append(arg)
+                    if len(new_args) == 0: # edge case where all args are constants...
+                        newlist.append(cp.BoolVal(eval_comparison(cpm_expr.name, 0, rhs)))
+                        continue
+                    else:
+                        lhs = Operator("wsum", [new_weights, new_args])
 
             newlist.append(eval_comparison(cpm_expr.name, lhs, rhs))
         else:   # rest of expressions

@@ -10,7 +10,7 @@ import numpy as np
 
 from ..expressions.core import BoolVal, Expression, Comparison, Operator, NestedBoolExprLike
 from ..expressions.globalfunctions import GlobalFunction
-from ..expressions.utils import eval_comparison, is_false_cst, is_true_cst, is_boolexpr, is_num, is_bool
+from ..expressions.utils import eval_comparison, is_false_cst, is_true_cst, is_num, is_bool
 from ..exceptions import NotSupportedError
 from ..expressions.globalconstraints import GlobalConstraint
 from .negation import recurse_negation
@@ -230,7 +230,7 @@ def _simplify_boolean_expr(expr: Expression, num_context=False) -> tuple[bool, E
     elif isinstance(expr, Comparison):
         changed, (lhs, rhs) = _simplify_boolean_args(expr.args, num_context=True)
         name = expr.name
-        if is_num(lhs) and is_boolexpr(rhs):  # flip arguments of comparison to reduce nb of cases
+        if is_num(lhs) and isinstance(rhs, Expression):  # flip arguments of comparison to keep the expression on the lhs
             if name == "<":    
                 name = ">"
             elif name == ">":  
@@ -281,20 +281,7 @@ def _simplify_boolean_expr(expr: Expression, num_context=False) -> tuple[bool, E
                 val = name in {"!=", "<", "<="} # all other operators evaluate to False
                 return True, (int(val) if num_context else BoolVal(val))
 
-        # normalize comparison orientation to keep expression on lhs
-        if is_num(lhs) and isinstance(rhs, Expression):
-            if name == "<":
-                name = ">"
-            elif name == ">":
-                name = "<"
-            elif name == "<=":
-                name = ">="
-            elif name == ">=":
-                name = "<="
-            lhs, rhs = rhs, lhs
-            changed = True
-
-        if changed or (is_num(lhs) and is_num(rhs)):
+        if changed:
             new_comp = eval_comparison(name, lhs, rhs)
             if isinstance(new_comp, bool): # Result is a Boolean constant
                 return True, (int(new_comp) if num_context else BoolVal(new_comp))
