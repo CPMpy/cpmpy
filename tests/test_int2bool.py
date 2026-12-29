@@ -143,3 +143,9 @@ class TestTransInt2Bool:
          SOL_IN: {cons_sols}
          SOL_OU: {flat_sols}
         """
+
+    def test_fixed_domain_binary(self):
+        # a single value needs no bits: only the constant domain constraint and constraint remain
+        x = intvar(3, 3)
+        assert str(int2bool([x <= 3], ivarmap=dict(), encoding="binary")) == "[boolval(True), boolval(True)]"
+        assert str(int2bool([x == 4], ivarmap=dict(), encoding="binary")) == "[boolval(True), boolval(False)]"

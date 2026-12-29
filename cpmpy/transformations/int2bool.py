@@ -10,7 +10,7 @@ from ..expressions.core import BoolVal, Comparison, Expression, Operator
 from ..expressions.globalconstraints import DirectConstraint
 from ..expressions.variables import _BoolVarImpl, _IntVarImpl
 from ..transformations.flatten_model import get_or_make_var
-from ..expressions.utils import is_int
+from ..expressions.utils import eval_comparison, is_int
 
 UNKNOWN_COMPARATOR_ERROR = ValueError("Comparator is not known or should have been simplified by linearize.")
 
@@ -169,8 +169,7 @@ def _encode_linear(ivarmap, xs, cmp, rhs, encoding, weights=None, check_bounds=T
     rhs -= k
 
     if len(terms) == 0:
-        # the unzip trick does not allow default for 0 length iterables
-        lhs = 0
+        return [BoolVal(eval_comparison(cmp, 0, rhs))], domain_constraints
     else:
         # term tuples to two separate lists
         pb_weights, pb_literals = zip(*terms)
