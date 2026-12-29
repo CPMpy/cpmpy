@@ -15,7 +15,6 @@ from cpmpy.expressions.globalconstraints import GlobalConstraint
 
 from ..expressions.core import Expression, Comparison, Operator, BoolVal
 from ..expressions.variables import _BoolVarImpl, NDVarArray, cpm_array
-from ..expressions.utils import is_boolexpr
 
 def push_down_negation(lst_of_expr: list[Expression], toplevel=True) -> list[Expression]:
     """
@@ -87,7 +86,7 @@ def _push_down_negation_expr(expr: Expression) -> tuple[bool, Expression]:
     elif expr.name == '!=':
         lexpr, rexpr = expr.args
 
-        if is_boolexpr(lexpr):
+        if lexpr.is_bool():
             if isinstance(rexpr, (bool, BoolVal)):
                 # rewrite 'BoolExpr != const'
                 if rexpr:  # lexpr != True :: ~lexpr, simplify by pushing down the negation on lhs
@@ -98,15 +97,12 @@ def _push_down_negation_expr(expr: Expression) -> tuple[bool, Expression]:
                     
             elif isinstance(rexpr, Expression) and rexpr.is_bool():
                 # special case: prefer flat lhs over non-flat rhs
-                if rexpr.has_subexpr():
-                    if isinstance(lexpr, Expression) and lexpr.has_subexpr():
-                        pass # also not flat, dont shortcut
-                    else:
-                        neglexpr = recurse_negation(lexpr)
-                        rhs_changed, rhs_newexpr = _push_down_negation_expr(rexpr)
-                        if rhs_changed:
-                            rexpr = rhs_newexpr
-                        return True, neglexpr == rexpr
+                if rexpr.has_subexpr() and not lexpr.has_subexpr():
+                    neglexpr = recurse_negation(lexpr)
+                    rhs_changed, rhs_newexpr = _push_down_negation_expr(rexpr)
+                    if rhs_changed:
+                        rexpr = rhs_newexpr
+                    return True, neglexpr == rexpr
 
                 # rewrite BoolExpr != BoolExpr' to normalized 'BoolExpr == ~BoolExpr'
                 negrexpr = recurse_negation(rexpr)

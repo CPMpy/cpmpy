@@ -709,7 +709,7 @@ class Comparison(Expression):
         return self._args
 
     def __repr__(self) -> str:
-        if all(isinstance(x, Expression) for x in self.args):
+        if isinstance(self.args[1], Expression):
             return "({}) {} ({})".format(self.args[0], self.name, self.args[1]) 
         # if not: prettier printing without braces
         return "{} {} {}".format(self.args[0], self.name, self.args[1]) 

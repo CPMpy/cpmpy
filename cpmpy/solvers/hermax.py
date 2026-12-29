@@ -529,7 +529,7 @@ class CPM_hermax(SolverInterface):
             lhs, rhs = cpm_con.args
 
             # full reification: BV == BE
-            if cpm_con.name == "==" and is_boolexpr(lhs) and isinstance(rhs, Expression) and rhs.is_bool():
+            if cpm_con.name == "==" and lhs.is_bool() and isinstance(rhs, Expression) and rhs.is_bool():
                 hm_bv = self.solver_var(lhs)
                 if rhs.name == "negative_table":
                     return self._hermax_table(rhs).iff(~hm_bv)
@@ -573,7 +573,7 @@ class CPM_hermax(SolverInterface):
                 raise NotImplementedError(f"Hermax: unsupported global function {lhs}")
 
             # Hermax rejects Literal != Literal; encode as XOR via PB sum
-            if cpm_con.name == "!=" and is_boolexpr(lhs) and is_boolexpr(rhs):
+            if cpm_con.name == "!=" and lhs.is_bool() and is_boolexpr(rhs):
                 return (self.solver_var(lhs) + self.solver_var(rhs)) == 1
 
             hm_lhs = self._make_numexpr(lhs)

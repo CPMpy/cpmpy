@@ -495,7 +495,7 @@ class CPM_z3(SolverInterface):
         elif isinstance(cpm_con, Comparison):
             lhs, rhs = cpm_con.args
 
-            lhs_bexpr = is_boolexpr(lhs)
+            lhs_bexpr = lhs.is_bool()
             rhs_bexpr = is_boolexpr(rhs)
 
             lhs, rhs = self._z3_expr(cpm_con.args)

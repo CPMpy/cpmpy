@@ -521,7 +521,6 @@ class CPM_pumpkin(SolverInterface):
 
         elif isinstance(cpm_expr, Comparison):
             lhs, rhs = cpm_expr.args
-            assert isinstance(lhs, Expression), f"Expected a CPMpy expression on lhs but got {lhs} of type {type(lhs)}"
 
             if self._is_predicate(lhs):
                 pred = self.to_predicate(cpm_expr)
