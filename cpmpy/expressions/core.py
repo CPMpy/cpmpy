@@ -97,7 +97,7 @@ from typing import Any, Final, Optional, TypeAlias, TypeVar, Union, Sequence, It
 import numpy as np
 import cpmpy as cp
 
-from .utils import is_num, is_any_list, flatlist, get_bounds, is_boolexpr, is_true_cst, is_false_cst, argvals, is_bool
+from .utils import is_num, is_any_list, flatlist, get_bounds, is_boolexpr, is_true_cst, is_false_cst, argval, argvals, eval_comparison, is_bool
 from ..exceptions import TypeError
 
 # Common typing helpers
@@ -723,16 +723,17 @@ class Comparison(Expression):
     # return the value of the expression
     # optional, default: None
     def value(self) -> Optional[bool]:
-        arg_vals = argvals(self.args)  # TODO: argvals_intexpr, but argvals handles IncompleteFunctionError...
-
-        if any(a is None for a in arg_vals): return None
-        if   self.name == "==": return arg_vals[0] == arg_vals[1]
-        elif self.name == "!=": return arg_vals[0] != arg_vals[1]
-        elif self.name == "<":  return arg_vals[0] < arg_vals[1]
-        elif self.name == "<=": return arg_vals[0] <= arg_vals[1]
-        elif self.name == ">":  return arg_vals[0] > arg_vals[1]
-        elif self.name == ">=": return arg_vals[0] >= arg_vals[1]
-        return None # default
+        lhs, rhs = self.args
+        # TODO once #1086 is merged, replace the untyped argval() by:
+        #   try:
+        #       lval = lhs.value()
+        #       rval = rhs.value() if isinstance(rhs, Expression) else rhs
+        #   except UndefinedValueError:
+        #       return False
+        lval, rval = argval(lhs), argval(rhs)
+        if lval is None or rval is None:
+            return None
+        return eval_comparison(self.name, lval, rval)
 
 
 class Operator(Expression):
