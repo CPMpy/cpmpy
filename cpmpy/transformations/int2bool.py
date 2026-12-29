@@ -169,6 +169,7 @@ def _encode_linear(ivarmap, xs, cmp, rhs, encoding, weights=None, check_bounds=T
     rhs -= k
 
     if len(terms) == 0:
+        # no terms left, e.g. a variable with a single value: evaluate `0 <cmp> rhs`
         return [BoolVal(eval_comparison(cmp, 0, rhs))], domain_constraints
     else:
         # term tuples to two separate lists

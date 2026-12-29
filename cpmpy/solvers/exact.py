@@ -486,7 +486,7 @@ class CPM_exact(SolverInterface):
         xcfvars = []
         xrhs = 0
         
-        assert is_int(rhs), "RHS of inequality should be numeric after transformations: {}".format(rhs)
+        assert isinstance(rhs, int), "RHS of inequality should be numeric after transformations: {}".format(rhs)
         xrhs += rhs
 
         if is_int(lhs):
