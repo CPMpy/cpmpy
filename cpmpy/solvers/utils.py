@@ -35,6 +35,7 @@ from .pindakaas import CPM_pindakaas
 from .highs import CPM_highs
 from .hexaly import CPM_hexaly
 from .rc2 import CPM_rc2
+from .hermax import CPM_hermax
 
 def param_combinations(all_params, remaining_keys=None, cur_params=None):
     """
@@ -54,6 +55,11 @@ def param_combinations(all_params, remaining_keys=None, cur_params=None):
         # init
         remaining_keys = list(all_params.keys())
         cur_params = dict()
+
+    if len(remaining_keys) == 0:
+        # no parameters, single empty combination
+        yield dict(cur_params)
+        return
 
     cur_key = remaining_keys[0]
     for cur_value in all_params[cur_key]:
@@ -93,6 +99,7 @@ class SolverLookup():
                 ("highs", CPM_highs),
                 ("hexaly", CPM_hexaly),
                 ("rc2", CPM_rc2),
+                ("hermax", CPM_hermax),
                 ("scip", CPM_scip),
                ]
 
