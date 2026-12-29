@@ -692,11 +692,8 @@ class Comparison(Expression):
         assert (name in Comparison.allowed), f"Symbol {name} not allowed"
         if not isinstance(left, Expression):
             raise TypeError(f"Left-hand side of a comparison must be an Expression, got {left} of type {type(left)}")
-        # convert numpy bool/integers to Python natives (keep bool as bool, unlike npint2int)
-        if isinstance(right, np.bool_):
-            right = bool(right)
-        elif isinstance(right, np.integer):
-            right = int(right)
+        if isinstance(right, np.generic):
+            right = right.item()  # numpy constant to Python
         if isinstance(right, bool) and not left.is_bool():
             right = int(right)  # integer comparison: store True/False as 1/0
 
