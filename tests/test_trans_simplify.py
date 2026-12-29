@@ -142,27 +142,27 @@ class TestTransSimplify:
                 else:
                     assert str(self.transform(num_expr)) == f"[(iv[0]) + ({val_should}) >= 10]"
 
-        # comparisons written with the number on the left are flipped onto the table above
-        assert str(self.transform(Comparison("<", 0, bv))) == "[bv[0]]"
-        assert str(self.transform(Comparison(">", 0, bv))) == "[boolval(False)]"
-        assert str(self.transform(Comparison("<=", 0, bv))) == "[boolval(True)]"
-        assert str(self.transform(Comparison(">=", 0, bv))) == "[~bv[0]]"
+        # a constant BoolVal on the left is folded to 0/1 and the comparison flipped onto the table above
+        assert str(self.transform(Comparison("<", BoolVal(False), bv))) == "[bv[0]]"
+        assert str(self.transform(Comparison(">", BoolVal(False), bv))) == "[boolval(False)]"
+        assert str(self.transform(Comparison("<=", BoolVal(False), bv))) == "[boolval(True)]"
+        assert str(self.transform(Comparison(">=", BoolVal(False), bv))) == "[~bv[0]]"
         assert str(self.transform(Comparison("==", bv, BoolVal(True)))) == "[bv[0]]"
         assert str(self.transform(Comparison("==", bv, BoolVal(False)))) == "[~bv[0]]"
 
-        # integer-vs-integer comparisons keep the expression on the lhs
+        # integer comparisons with a constant BoolVal on the left: flipped, expression on the lhs
         iv = self.ivs[0]
-        assert str(self.transform(Comparison("<", 0, iv))) == "[iv[0] > 0]"
-        assert str(self.transform(Comparison(">", 5, iv))) == "[iv[0] < 5]"
-        assert str(self.transform(Comparison("<=", 0, iv))) == "[iv[0] >= 0]"
-        assert str(self.transform(Comparison(">=", 5, iv))) == "[iv[0] <= 5]"
-        assert str(self.transform(Comparison("==", 1, iv))) == "[iv[0] == 1]"
+        assert str(self.transform(Comparison("<", BoolVal(False), iv))) == "[iv[0] > 0]"
+        assert str(self.transform(Comparison("<=", BoolVal(False), iv))) == "[iv[0] >= 0]"
+        assert str(self.transform(Comparison(">", BoolVal(True), iv))) == "[iv[0] < 1]"
+        assert str(self.transform(Comparison(">=", BoolVal(True), iv))) == "[iv[0] <= 1]"
+        assert str(self.transform(Comparison("==", BoolVal(True), iv))) == "[iv[0] == 1]"
 
-        # two numeric constants: eval_comparison folds to a Boolean, 0/1 in numerical context
-        assert str(self.transform(Comparison(">=", 3, 5))) == "[boolval(False)]"
-        assert str(self.transform(Comparison("==", 1, 1))) == "[boolval(True)]"
-        assert str(self.transform(iv + Comparison(">=", 3, 5) >= 10)) == "[(iv[0]) + 0 >= 10]"
-        assert str(self.transform(iv + Comparison("==", 1, 1) >= 10)) == "[(iv[0]) + 1 >= 10]"
+        # BoolVal vs constant: eval_comparison folds to a Boolean, 0/1 in numerical context
+        assert str(self.transform(Comparison(">=", BoolVal(False), 1))) == "[boolval(False)]"
+        assert str(self.transform(Comparison("==", BoolVal(True), 1))) == "[boolval(True)]"
+        assert str(self.transform(iv + Comparison(">=", BoolVal(False), 1) >= 10)) == "[(iv[0]) + 0 >= 10]"
+        assert str(self.transform(iv + Comparison("==", BoolVal(True), 1) >= 10)) == "[(iv[0]) + 1 >= 10]"
 
         with pytest.raises(ValueError, match="floating point"):
             self.transform(Comparison("<", bv, 0.5))

@@ -582,7 +582,6 @@ class CPM_exact(SolverInterface):
                 lhs, rhs = con.args
                 if con.name == "==":
                     # lhs can be Operator (sum, wsum) or Multiplication (GlobalFunction name 'mul')
-                    assert isinstance(lhs, Expression)  # typing doesn't know its normalized
                     if lhs.name == "mul":
                         if isinstance(rhs, int):  # make dummy var
                             rhs = intvar(rhs, rhs)

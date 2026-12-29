@@ -38,6 +38,11 @@ class TestComparison:
         for c in m.constraints:
             assert cp.Model(c).solve()
 
+    @pytest.mark.parametrize("lhs", [3, np.int64(3), True, np.bool_(True)])
+    def test_lhs_must_be_expression(self, lhs):
+        with pytest.raises(CPMpyTypeError):
+            Comparison("==", lhs, intvar(0, 10))
+
 class TestSum:
 
     def setup_method(self):

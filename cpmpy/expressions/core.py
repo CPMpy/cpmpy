@@ -682,31 +682,27 @@ class Comparison(Expression):
     """
     allowed: Final = frozenset({'==', '!=', '<=', '<', '>=', '>'})
 
-    def __init__(self, name: str, left: ExprLike, right: ExprLike) -> None:
+    def __init__(self, name: str, left: Expression, right: ExprLike) -> None:
         """
         Arguments:
             name (str): Comparison operator (one of :attr:`Comparison.allowed`)
-            left (ExprLike): Left-hand side (expression or constant)
+            left (Expression): Left-hand side expression
             right (ExprLike): Right-hand side (expression or constant)
-        
-        We expect at least one of the two to be an :class:`Expression`.
         """
         assert (name in Comparison.allowed), f"Symbol {name} not allowed"
+        if not isinstance(left, Expression):
+            raise TypeError(f"Left-hand side of a comparison must be an Expression, got {left} of type {type(left)}")
         # convert numpy bool/integers to Python natives (keep bool as bool, unlike npint2int)
-        if isinstance(left, np.bool_):
-            left = bool(left)
-        elif isinstance(left, np.integer):
-            left = int(left)
         if isinstance(right, np.bool_):
             right = bool(right)
         elif isinstance(right, np.integer):
             right = int(right)
 
-        args: tuple[int|Expression, int|Expression] = (left, right)
+        args: tuple[Expression, int|Expression] = (left, right)
         super().__init__(name, args)
 
     @property
-    def args(self) -> tuple[int|Expression, int|Expression]:
+    def args(self) -> tuple[Expression, int|Expression]:
         """ READ-ONLY, well-typed arguments of this comparison"""
         return self._args
 
