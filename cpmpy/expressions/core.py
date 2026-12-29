@@ -697,6 +697,8 @@ class Comparison(Expression):
             right = bool(right)
         elif isinstance(right, np.integer):
             right = int(right)
+        if isinstance(right, bool) and not left.is_bool():
+            right = int(right)  # integer comparison: store True/False as 1/0
 
         args: tuple[Expression, int|Expression] = (left, right)
         super().__init__(name, args)

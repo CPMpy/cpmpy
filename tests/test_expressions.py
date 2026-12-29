@@ -43,6 +43,13 @@ class TestComparison:
         with pytest.raises(CPMpyTypeError):
             Comparison("==", lhs, intvar(0, 10))
 
+    def test_bool_rhs(self):
+        x, b = intvar(0, 10, name="x"), boolvar(name="b")
+        assert str(x != True) == "x != 1"
+        assert str(x == np.True_) == "x == 1"
+        assert str(b != True) == "b != True"
+        assert str(b != 1) == "b != 1"
+
 class TestSum:
 
     def setup_method(self):
