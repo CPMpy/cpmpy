@@ -228,6 +228,11 @@ class GlobalConstraint(Expression):
         return ~self
 
 
+def _as_expr(cond: bool|np.bool_|Expression) -> Expression:
+    """ A decomposition only contains Expressions: wrap a constant, e.g. from comparing two constants, in a BoolVal """
+    return cond if isinstance(cond, Expression) else BoolVal(cond)
+
+
 # Global Constraints (with Boolean return type)
 class AllDifferent(GlobalConstraint):
     """
@@ -248,7 +253,7 @@ class AllDifferent(GlobalConstraint):
         Returns:
             tuple[list[Expression], list[Expression]]: A tuple containing the constraints representing the constraint value and the defining constraints
         """
-        return [var1 != var2 for var1, var2 in all_pairs(self.args)], []
+        return [_as_expr(var1 != var2) for var1, var2 in all_pairs(self.args)], []
 
     def decompose_linear(self) -> tuple[list[Expression], list[Expression]]:
         """
@@ -259,7 +264,7 @@ class AllDifferent(GlobalConstraint):
         """
         lbs, ubs = get_bounds(self.args)
         lb, ub = min(lbs), max(ubs)
-        return [cp.sum((arg_i == val) for arg_i in self.args) <= 1 for val in range(lb, ub + 1)], []
+        return [_as_expr(cp.sum((arg_i == val) for arg_i in self.args) <= 1) for val in range(lb, ub + 1)], []
 
     def value(self) -> Optional[bool]:
         """
@@ -303,10 +308,7 @@ class AllDifferentExceptN(GlobalConstraint):
         cons = []
         arr, n = self.args
         for x,y in all_pairs(arr):
-            cond = (x == y)
-            if is_bool(cond):
-                cond = cp.BoolVal(cond)
-            cons.append(cond.implies(cp.any([x == a for a in n]))) # equivalent to (x in n) | (y in n) | (x != y)
+            cons.append(_as_expr(x == y).implies(cp.any([x == a for a in n])))  # equivalent to (x in n) | (y in n) | (x != y)
         return cons, []
 
     def value(self) -> Optional[bool]:
@@ -353,7 +355,7 @@ class AllEqual(GlobalConstraint):
             tuple[list[Expression], list[Expression]]: A tuple containing the constraints representing the constraint value and the defining constraints
         """
         # arg0 == arg1, arg1 == arg2, arg2 == arg3... no need to post n^2 equalities
-        return [x == y for x, y in zip(self.args[:-1], self.args[1:])], []
+        return [_as_expr(x == y) for x, y in zip(self.args[:-1], self.args[1:])], []
 
     def value(self) -> Optional[bool]:
         """
@@ -395,7 +397,7 @@ class AllEqualExceptN(GlobalConstraint):
         constraints = []
         for x, y in all_pairs(arr):
             # x and y are equal, or one of them is equal to an excluded value
-            constraints.append(cp.any(x == a for a in n) | (x == y) | cp.any(y == a for a in n))
+            constraints.append(_as_expr(cp.any(x == a for a in n) | (x == y) | cp.any(y == a for a in n)))
         return constraints, []
 
     def value(self) -> Optional[bool]:
@@ -444,7 +446,7 @@ class Circuit(GlobalConstraint):
         if changed:
             order = safe_order # operate on the safened order expressions
 
-        value = [order[-1] == 0, # return to start node
+        value = [_as_expr(order[-1] == 0),  # return to start node
                  AllDifferent(order),  # ensure no subcircuits
                  AllDifferent(succ)    # redundant constraint, strengthens decomposition
                 ]
@@ -463,9 +465,9 @@ class Circuit(GlobalConstraint):
         constraining : list[Expression] = []
         defining: list[Expression] = []
         
-        constraining.extend(x >= 0 for x in succ) # lower bound on successors
-        constraining.extend(x < n for x in succ)  # upper bound on successors
-        constraining.extend(cp.sum(succ[j] == i for j in range(n)) == 1 for i in range(n))  # each node i has exactly one predecessor
+        constraining.extend(_as_expr(x >= 0) for x in succ)  # lower bound on successors
+        constraining.extend(_as_expr(x < n) for x in succ)  # upper bound on successors
+        constraining.extend(_as_expr(cp.sum(succ[j] == i for j in range(n)) == 1) for i in range(n))  # each node i has exactly one predecessor
         defining.append(cp.AllDifferent(order))  # redundant constraint
         defining.append(order[0] == 0)
 
@@ -473,7 +475,7 @@ class Circuit(GlobalConstraint):
             for j in range(n):
                 if i == j:
                     # forbid self-loops
-                    constraining.append(succ[i] != j)
+                    constraining.append(_as_expr(succ[i] != j))
                 elif j != 0:
                     # ensure no subtours, i -> j means order must increase along the edge (can not loop back, except to j=0)
                     constraining.append((succ[i] == j) == (order[i] + 1 == order[j]))
@@ -2845,7 +2847,7 @@ class Increasing(GlobalConstraint):
             tuple[list[Expression], list[Expression]]: A tuple containing the constraints representing the constraint value and the defining constraints
         """
         args = self.args
-        return [args[i] <= args[i+1] for i in range(len(args)-1)], []
+        return [_as_expr(args[i] <= args[i + 1]) for i in range(len(args) - 1)], []
 
     def value(self) -> Optional[bool]:
         """
@@ -2878,7 +2880,7 @@ class Decreasing(GlobalConstraint):
             tuple[list[Expression], list[Expression]]: A tuple containing the constraints representing the constraint value and the defining constraints
         """
         args = self.args
-        return [args[i] >= args[i+1] for i in range(len(args)-1)], []
+        return [_as_expr(args[i] >= args[i + 1]) for i in range(len(args) - 1)], []
 
     def value(self) -> Optional[bool]:
         """
@@ -2911,7 +2913,7 @@ class IncreasingStrict(GlobalConstraint):
             tuple[list[Expression], list[Expression]]: A tuple containing the constraints representing the constraint value and the defining constraints
         """
         args = self.args
-        return [args[i] < args[i+1] for i in range(len(args)-1)], []
+        return [_as_expr(args[i] < args[i + 1]) for i in range(len(args) - 1)], []
 
     def value(self) -> Optional[bool]:
         """
@@ -2945,7 +2947,7 @@ class DecreasingStrict(GlobalConstraint):
             tuple[list[Expression], list[Expression]]: A tuple containing the constraints representing the constraint value and the defining constraints
         """
         args = self.args
-        return [(args[i] > args[i+1]) for i in range(len(args)-1)], []
+        return [_as_expr(args[i] > args[i + 1]) for i in range(len(args) - 1)], []
 
     def value(self) -> Optional[bool]:
         """

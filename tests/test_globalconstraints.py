@@ -160,6 +160,14 @@ class TestGlobal:
                 except (NotImplementedError, NotSupportedError):
                     pass
 
+    def test_constants_decompose(self):
+        # comparing constants gives Expressions too
+        for c in (cp.AllDifferent(1, 2), cp.AllEqual(1, 1), cp.AllDifferentExcept0(1, 2), cp.AllEqualExceptN([1, 2], 3),
+                  cp.Circuit(1, 0), cp.Increasing(1, 2), cp.Decreasing(2, 1), cp.IncreasingStrict(1, 2), cp.DecreasingStrict(2, 1)):
+            assert all(isinstance(e, cp.expressions.core.Expression) for e in c.decompose()[0])
+        for cons, _ in (cp.AllDifferent(1, 2).decompose_linear(), cp.Circuit(1, 0).decompose_linear_positive()):
+            assert all(isinstance(e, cp.expressions.core.Expression) for e in cons)
+
     def test_circuit(self):
         """
         Circuit constraint unit tests the hamiltonian circuit on a
