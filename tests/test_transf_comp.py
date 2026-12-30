@@ -13,12 +13,12 @@ class TestTransfComp:
     def test_only_numexpr_eq(self):
         ivs = cp.intvar(1,9, shape=3, name="ivs")
         
-        cases = [(cp.min(ivs) == 3, ["min(ivs[0],ivs[1],ivs[2]) == 3"]),
-                 (cp.min(ivs) > 3, ["(min(ivs[0],ivs[1],ivs[2])) == (IV0)", "IV0 > 3"]),
-                 (cp.min(ivs) <= 3, ["(min(ivs[0],ivs[1],ivs[2])) == (IV0)", "IV0 <= 3"]),
-                 (3 != cp.max(ivs), ["(max(ivs[0],ivs[1],ivs[2])) == (IV0)", "IV0 != 3"]),
-                 (3 > cp.max(ivs), ["(max(ivs[0],ivs[1],ivs[2])) == (IV0)", "IV0 < 3"]),
-                 (3 <= cp.max(ivs), ["(max(ivs[0],ivs[1],ivs[2])) == (IV0)", "IV0 >= 3"]),
+        cases = [(cp.min(ivs) == 3, ["min(ivs[0], ivs[1], ivs[2]) == 3"]),
+                 (cp.min(ivs) > 3, ["(min(ivs[0], ivs[1], ivs[2])) == (IV0)", "IV0 > 3"]),
+                 (cp.min(ivs) <= 3, ["(min(ivs[0], ivs[1], ivs[2])) == (IV0)", "IV0 <= 3"]),
+                 (3 != cp.max(ivs), ["(max(ivs[0], ivs[1], ivs[2])) == (IV0)", "IV0 != 3"]),
+                 (3 > cp.max(ivs), ["(max(ivs[0], ivs[1], ivs[2])) == (IV0)", "IV0 < 3"]),
+                 (3 <= cp.max(ivs), ["(max(ivs[0], ivs[1], ivs[2])) == (IV0)", "IV0 >= 3"]),
                 ]
 
         # test transformation

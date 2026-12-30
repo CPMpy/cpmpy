@@ -66,7 +66,7 @@ from typing import Any, Literal, Optional, overload
 
 import numpy as np
 import cpmpy as cp  # to avoid circular import
-from .core import Expression, ExprLike, BoolExprLike, ListLike, BoolVal
+from .core import Expression, ExprLike, BoolExprLike, ListLike, BoolVal, format_arg
 from .utils import is_num, is_int, is_boolexpr, get_bounds, argval
 
 # NumPy ufunc -> Python operator (single source of truth for NDVarArray.__array_ufunc__)
@@ -357,7 +357,10 @@ class _NumVarImpl(Expression):
         """
         self._value = None
 
-    def __repr__(self) -> str:
+    def _format(self, canonical: bool) -> str:
+        return self.name
+
+    def __repr__(self) -> str:  # shortcut, avoids extra call to self._format
         return self.name
 
     # for sets/dicts. Because names are unique, so is the str repr
@@ -441,7 +444,7 @@ class NegBoolView(_BoolVarImpl):
         # as it is always created using the ~ operator (only available for _BoolVarImpl)
         # it already comply with the asserts of the __init__ of _BoolVarImpl and can use 
         # __init__ from _IntVarImpl
-        _IntVarImpl.__init__(self, 1-bv.ub, 1-bv.lb, name=str(self))
+        _IntVarImpl.__init__(self, 1-bv.ub, 1-bv.lb, name=f"~{bv.name}")
 
     def value(self) -> Optional[bool]:
         """ the negation of the value obtained in the last solve call by the viewed variable
@@ -457,8 +460,16 @@ class NegBoolView(_BoolVarImpl):
         """
         self._bv.clear()
 
+    # self.name is fixed at creation, but the viewed variable can be renamed afterwards...
+    # so always format and hash using the viewed variable, never self.name
+    def _format(self, canonical: bool) -> str:
+        return f"~{format_arg(self._bv, canonical)}" 
+
     def __repr__(self) -> str:
-        return "~{}".format(self._bv.name)
+        return f"~{self._bv.name}"
+
+    def __hash__(self) -> int:
+        return hash(f"~{self._bv.name}")
 
     def __invert__(self) -> Expression:
         return self._bv
