@@ -2055,6 +2055,15 @@ class TestGlobal:
         cp.Model(cons).solveAll(solver='minizinc')
 
 
+    def test_precedence_value(self):
+        # Only the first occurrence of each value determines the order.
+        assert cp.Precedence([4, 1, 2, 1, 2, 3], [1, 2, 3]).value() is True
+        assert cp.Precedence([1, 3, 2, 3], [1, 2, 3]).value() is False
+        assert cp.Precedence([1, 1, 3], [1, 2, 3]).value() is False
+        assert cp.Precedence([1, 1, 1], [1, 2, 3]).value() is True
+        assert cp.Precedence([1, 1], [1, 1]).value() is False
+        assert cp.Precedence([cp.intvar(1, 3), 2], [1, 2]).value() is None
+
     def test_precedence(self):
         iv = cp.intvar(0,5, shape=6, name="x")
 

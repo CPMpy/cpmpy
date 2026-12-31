@@ -2723,14 +2723,12 @@ class Precedence(GlobalConstraint):
         vals = argvals(args)
         if any(v is None for v in vals):
             return None
-        vals = np.array(vals)
-        for s,t in zip(precedence[:-1], precedence[1:]):
-            if vals[0] == t:
-                return False
-            for j in range(len(args)):
-                if vals[j] == t and sum(vals[:j] == s) == 0:
-                    return False
-        return True
+        # A predecessor before the first occurrence of t also precedes every later t.
+        first: dict[int, int] = {}
+        for i, v in enumerate(vals):
+            first.setdefault(v, i)
+        return all(t not in first or (s in first and first[s] < first[t])
+                   for s, t in zip(precedence, precedence[1:]))
 
 class GlobalCardinalityCount(GlobalConstraint):
     """
