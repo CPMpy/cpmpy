@@ -317,6 +317,9 @@ def is_star(arg):
 
 def npint2int(iter: Iterable[ExprLike]) -> tuple[int|Expression, ...]:
     """Convert numpy values in iterable to Python integers, return as tuple."""
-    return tuple(int(el) if type(el) in NP_TYPES else el for el in iter)  # type: ignore  # it can't see we're removing the np.integers
+    vals: tuple[int|Expression, ...] = tuple(int(el) if type(el) in NP_TYPES else el for el in iter)  # type: ignore  # it can't see we're removing the np.integers
+    if any(issubclass(t, (list, tuple, np.ndarray)) for t in set(map(type, vals))):
+        raise cp.exceptions.TypeError(f"Expected expressions and constants, got a list inside a list: {vals}")
+    return vals
      
 

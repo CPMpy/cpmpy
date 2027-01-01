@@ -141,7 +141,7 @@
 import copy
 import warnings
 from collections import defaultdict
-from typing import cast, Literal, Optional, Iterable, Any, TYPE_CHECKING
+from typing import Literal, Optional, overload, Iterable, Any, TYPE_CHECKING
 import numpy as np
 
 import cpmpy as cp
@@ -149,7 +149,7 @@ import cpmpy as cp
 from ..exceptions import TypeError
 from .core import Expression, BoolVal, ExprLike, BoolExprLike, ListLike
 from .variables import cpm_array, intvar, boolvar, _BoolVarImpl, NDVarArray, _NumVarImpl
-from .utils import all_pairs, is_bool, STAR, get_bounds, argvals, is_any_list, flatlist, is_num, is_int, is_boolexpr, implies, argval, is_true_cst, is_false_cst
+from .utils import all_pairs, is_bool, STAR, get_bounds, argvals, is_any_list, flatlist, is_num, is_int, is_boolexpr, implies, argval, is_true_cst, is_false_cst, npint2int
 
 if TYPE_CHECKING:
     from cpmpy.solvers.solver_interface import SolverInterface
@@ -239,12 +239,24 @@ class AllDifferent(GlobalConstraint):
     Enforces that all arguments have a different (distinct) value
     """
 
-    def __init__(self, *args: ExprLike|ListLike[ExprLike]):
+    @overload
+    def __init__(self, args: ListLike[ExprLike], /) -> None: ...
+    @overload
+    def __init__(self, *args: ExprLike) -> None: ...
+    def __init__(self, *args: Any) -> None:
         """
         Arguments:
             args (ExprLike|ListLike[ExprLike]): List of expressions or constants to be different from each other
         """
-        super().__init__("alldifferent", tuple(flatlist(args)))
+        vals: Iterable[ExprLike] = args
+        if len(args) == 1 and not isinstance(args[0], Expression):  # one list
+            vals = args[0].flat if isinstance(args[0], np.ndarray) else args[0]
+        super().__init__("alldifferent", npint2int(vals))
+
+    @property
+    def args(self) -> tuple[int|Expression, ...]:
+        """ READ-ONLY, well-typed arguments of this global constraint"""
+        return self._args
 
     def decompose(self) -> tuple[list[Expression], list[Expression]]:
         """
@@ -286,17 +298,21 @@ class AllDifferentExceptN(GlobalConstraint):
         n (int or list[int]): Value or list of values that are excluded from satisfying the alldifferent condition
     """
 
-    def __init__(self, arr: ListLike[ExprLike], n: int|np.integer|list[int|np.integer]):
+    def __init__(self, arr: ListLike[ExprLike], n: int|np.integer|ListLike[int|np.integer]):
         """
         Arguments:
             arr (ListLike[ExprLike]): List of expressions or constants to be different from each other, except those equal to a value in n
-            n (int | np.integer | list[int | np.integer]): Value or list of values that are excluded from the distinctness constraint
+            n (int | np.integer | ListLike[int | np.integer]): Value or list of values that are excluded from the distinctness constraint
         """
-        flatarr = flatlist(arr)
-        if not is_any_list(n):
-            n = cast(int, n)
-            n = [n] # ensure n is a list of ints
-        super().__init__("alldifferent_except_n", (flatarr, n))
+        if isinstance(n, (int, np.integer)):
+            n = [n]  # ensure n is a list of ints
+        vals = arr.flat if isinstance(arr, np.ndarray) else arr
+        super().__init__("alldifferent_except_n", (npint2int(vals), npint2int(n)))
+
+    @property
+    def args(self) -> tuple[tuple[int|Expression, ...], tuple[int, ...]]:
+        """ READ-ONLY, well-typed arguments of this global constraint"""
+        return self._args
 
     def decompose(self) -> tuple[list[Expression], list[Expression]]:
         """
@@ -328,24 +344,43 @@ class AllDifferentExcept0(AllDifferentExceptN):
     """
     Enforces that all arguments, except those equal to 0, have a different (distinct) value.
     """
-    def __init__(self, *args: ExprLike | ListLike[ExprLike]):
+    @overload
+    def __init__(self, args: ListLike[ExprLike], /) -> None: ...
+    @overload
+    def __init__(self, *args: ExprLike) -> None: ...
+    def __init__(self, *args: Any) -> None:
         """
         Arguments:
-            args (ListLike[ExprLike]): List of expressions or constants to be different from each other, except those equal to 0
+            args (ExprLike|ListLike[ExprLike]): List of expressions or constants to be different from each other, except those equal to 0
         """
-        super().__init__(flatlist(args), [0])
+        if len(args) == 1 and not isinstance(args[0], Expression):  # one list
+            super().__init__(args[0], 0)
+        else:
+            super().__init__(args, 0)
         self.name = "alldifferent_except_0"
 
 class AllEqual(GlobalConstraint):
     """
     Enforces that all arguments have the same value
     """
-    def __init__(self, *args: ExprLike | ListLike[ExprLike]):
+    @overload
+    def __init__(self, args: ListLike[ExprLike], /) -> None: ...
+    @overload
+    def __init__(self, *args: ExprLike) -> None: ...
+    def __init__(self, *args: Any) -> None:
         """
         Arguments:
-            args (ListLike[ExprLike]): List of expressions or constants to have the same value
+            args (ExprLike|ListLike[ExprLike]): List of expressions or constants to have the same value
         """
-        super().__init__("allequal", tuple(flatlist(args)))
+        vals: Iterable[ExprLike] = args
+        if len(args) == 1 and not isinstance(args[0], Expression):  # one list
+            vals = args[0].flat if isinstance(args[0], np.ndarray) else args[0]
+        super().__init__("allequal", npint2int(vals))
+
+    @property
+    def args(self) -> tuple[int|Expression, ...]:
+        """ READ-ONLY, well-typed arguments of this global constraint"""
+        return self._args
 
     def decompose(self) -> tuple[list[Expression], list[Expression]]:
         """
@@ -373,17 +408,21 @@ class AllEqualExceptN(GlobalConstraint):
     Enforces that all arguments, except those equal to a value in n, have the same value.
     """
 
-    def __init__(self, arr: ListLike[ExprLike], n: int|np.integer|list[int|np.integer]):
+    def __init__(self, arr: ListLike[ExprLike], n: int|np.integer|ListLike[int|np.integer]):
         """
         Arguments:
             arr (ListLike[ExprLike]): List of expressions or constants to have the same value, except those equal to a value in n
-            n (int | np.integer | list[int | np.integer]): Value or list of values that are excluded from the equality constraint
+            n (int | np.integer | ListLike[int | np.integer]): Value or list of values that are excluded from the equality constraint
         """
-        flatarr = flatlist(arr)
-        if not is_any_list(n):
-            n = cast(int, n)
-            n = [n] # ensure n is a list of ints
-        super().__init__("allequal_except_n", (flatarr, n))
+        if isinstance(n, (int, np.integer)):
+            n = [n]  # ensure n is a list of ints
+        vals = arr.flat if isinstance(arr, np.ndarray) else arr
+        super().__init__("allequal_except_n", (npint2int(vals), npint2int(n)))
+
+    @property
+    def args(self) -> tuple[tuple[int|Expression, ...], tuple[int, ...]]:
+        """ READ-ONLY, well-typed arguments of this global constraint"""
+        return self._args
 
     def decompose(self) -> tuple[list[Expression], list[Expression]]:
         """
@@ -415,15 +454,27 @@ class Circuit(GlobalConstraint):
     """
     Enforces that the sequence of variables form a circuit, where x[i] = j means that node j is the successor of node i.
     """
-    def __init__(self, *args: ExprLike | ListLike[ExprLike]):
+    @overload
+    def __init__(self, args: ListLike[ExprLike], /) -> None: ...
+    @overload
+    def __init__(self, *args: ExprLike) -> None: ...
+    def __init__(self, *args: Any) -> None:
         """
         Arguments:
-            args (ListLike[ExprLike]): List of expressions or constants representing the successors of the nodes to form the circuit
+            args (ExprLike|ListLike[ExprLike]): List of expressions or constants representing the successors of the nodes to form the circuit
         """
-        flatargs = flatlist(args)
-        if len(flatargs) < 2:
+        vals: Iterable[ExprLike] = args
+        if len(args) == 1 and not isinstance(args[0], Expression):  # one list
+            vals = args[0].flat if isinstance(args[0], np.ndarray) else args[0]
+        succ = npint2int(vals)
+        if len(succ) < 2:
             raise ValueError('Circuit constraint must be given a minimum of 2 variables')
-        super().__init__("circuit", tuple(flatargs))
+        super().__init__("circuit", succ)
+
+    @property
+    def args(self) -> tuple[int|Expression, ...]:
+        """ READ-ONLY, well-typed arguments of this global constraint"""
+        return self._args
 
     def decompose(self) -> tuple[list[Expression], list[Expression]]:
         """
@@ -2832,12 +2883,24 @@ class Increasing(GlobalConstraint):
     Enforces that the expressions are assigned to (non-strictly) increasing values.
     """
 
-    def __init__(self, *args: ExprLike | ListLike[ExprLike]):
+    @overload
+    def __init__(self, args: ListLike[ExprLike], /) -> None: ...
+    @overload
+    def __init__(self, *args: ExprLike) -> None: ...
+    def __init__(self, *args: Any) -> None:
         """
         Arguments:
-            args (ListLike[ExprLike]): List of expressions or constants to be assigned to increasing values
+            args (ExprLike|ListLike[ExprLike]): List of expressions or constants to be assigned to increasing values
         """
-        super().__init__("increasing", tuple(flatlist(args)))
+        vals: Iterable[ExprLike] = args
+        if len(args) == 1 and not isinstance(args[0], Expression):  # one list
+            vals = args[0].flat if isinstance(args[0], np.ndarray) else args[0]
+        super().__init__("increasing", npint2int(vals))
+
+    @property
+    def args(self) -> tuple[int|Expression, ...]:
+        """ READ-ONLY, well-typed arguments of this global constraint"""
+        return self._args
 
     def decompose(self) -> tuple[list[Expression], list[Expression]]:
         """
@@ -2865,12 +2928,24 @@ class Decreasing(GlobalConstraint):
     Enforces that the expressions are assigned to (non-strictly) decreasing values.
     """
 
-    def __init__(self, *args: ExprLike | ListLike[ExprLike]):
+    @overload
+    def __init__(self, args: ListLike[ExprLike], /) -> None: ...
+    @overload
+    def __init__(self, *args: ExprLike) -> None: ...
+    def __init__(self, *args: Any) -> None:
         """
         Arguments:
-            args (ListLike[ExprLike]): List of expressions or constants to be assigned to decreasing values
+            args (ExprLike|ListLike[ExprLike]): List of expressions or constants to be assigned to decreasing values
         """
-        super().__init__("decreasing", tuple(flatlist(args)))
+        vals: Iterable[ExprLike] = args
+        if len(args) == 1 and not isinstance(args[0], Expression):  # one list
+            vals = args[0].flat if isinstance(args[0], np.ndarray) else args[0]
+        super().__init__("decreasing", npint2int(vals))
+
+    @property
+    def args(self) -> tuple[int|Expression, ...]:
+        """ READ-ONLY, well-typed arguments of this global constraint"""
+        return self._args
 
     def decompose(self) -> tuple[list[Expression], list[Expression]]:
         """
@@ -2898,12 +2973,24 @@ class IncreasingStrict(GlobalConstraint):
     Enforces that the expressions are assigned to strictly increasing values.
     """
 
-    def __init__(self, *args: ExprLike | ListLike[ExprLike]):
+    @overload
+    def __init__(self, args: ListLike[ExprLike], /) -> None: ...
+    @overload
+    def __init__(self, *args: ExprLike) -> None: ...
+    def __init__(self, *args: Any) -> None:
         """
         Arguments:
-            args (ListLike[ExprLike]): List of expressions or constants to be assigned to strictly increasing values
+            args (ExprLike|ListLike[ExprLike]): List of expressions or constants to be assigned to strictly increasing values
         """
-        super().__init__("strictly_increasing", tuple(flatlist(args)))
+        vals: Iterable[ExprLike] = args
+        if len(args) == 1 and not isinstance(args[0], Expression):  # one list
+            vals = args[0].flat if isinstance(args[0], np.ndarray) else args[0]
+        super().__init__("strictly_increasing", npint2int(vals))
+
+    @property
+    def args(self) -> tuple[int|Expression, ...]:
+        """ READ-ONLY, well-typed arguments of this global constraint"""
+        return self._args
 
     def decompose(self) -> tuple[list[Expression], list[Expression]]:
         """
@@ -2932,12 +3019,24 @@ class DecreasingStrict(GlobalConstraint):
     Enforces that the expressions are assigned to strictly decreasing values.
     """
 
-    def __init__(self, *args: ExprLike | ListLike[ExprLike]):
+    @overload
+    def __init__(self, args: ListLike[ExprLike], /) -> None: ...
+    @overload
+    def __init__(self, *args: ExprLike) -> None: ...
+    def __init__(self, *args: Any) -> None:
         """
         Arguments:
-            args (ListLike[ExprLike]): List of expressions or constants to be assigned to strictly decreasing values
+            args (ExprLike|ListLike[ExprLike]): List of expressions or constants to be assigned to strictly decreasing values
         """
-        super().__init__("strictly_decreasing", tuple(flatlist(args)))
+        vals: Iterable[ExprLike] = args
+        if len(args) == 1 and not isinstance(args[0], Expression):  # one list
+            vals = args[0].flat if isinstance(args[0], np.ndarray) else args[0]
+        super().__init__("strictly_decreasing", npint2int(vals))
+
+    @property
+    def args(self) -> tuple[int|Expression, ...]:
+        """ READ-ONLY, well-typed arguments of this global constraint"""
+        return self._args
 
     def decompose(self) -> tuple[list[Expression], list[Expression]]:
         """

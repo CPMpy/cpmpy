@@ -141,8 +141,8 @@ class TestGlobal:
 
         # test with list of n
         iv = cp.intvar(0, 4, shape=7)
-        assert not cp.Model([cp.AllDifferentExceptN([iv], [7,8])]).solve()
-        assert cp.Model([cp.AllDifferentExceptN([iv], [4, 1])]).solve()
+        assert not cp.Model([cp.AllDifferentExceptN(iv, [7, 8])]).solve()
+        assert cp.Model([cp.AllDifferentExceptN(iv, [4, 1])]).solve()
 
     def test_not_alldifferentexcept0(self):
         iv = cp.intvar(-8, 8, shape=3)
@@ -167,6 +167,29 @@ class TestGlobal:
             assert all(isinstance(e, cp.expressions.core.Expression) for e in c.decompose()[0])
         for cons, _ in (cp.AllDifferent(1, 2).decompose_linear(), cp.Circuit(1, 0).decompose_linear_positive()):
             assert all(isinstance(e, cp.expressions.core.Expression) for e in cons)
+
+    def test_varargs(self):
+        # stored as a flat tuple of expressions and Python ints
+        a, b, c = x = cp.intvar(0, 9, shape=3, name="x")
+        for args in [(a, b, c), (x,), ([a, b, c],)]:
+            for cls in (cp.AllDifferent, cp.AllEqual, cp.Circuit, cp.Increasing, cp.Decreasing, cp.IncreasingStrict, cp.DecreasingStrict):
+                assert str(cls(*args).args) == "(x[0], x[1], x[2])"
+            assert str(cp.AllDifferentExcept0(*args).args) == "((x[0], x[1], x[2]), (0,))"
+        assert str(cp.AllDifferent(v for v in x).args) == "(x[0], x[1], x[2])"
+        m = cp.intvar(0, 9, shape=(2, 2), name="m")
+        assert str(cp.AllDifferent(m).args) == "(m[0,0], m[0,1], m[1,0], m[1,1])"
+        assert all(type(v) is int for v in cp.AllDifferent(np.array([1, 2])).args)
+        for n in (3, np.int64(3), [3], np.array([3])):
+            assert str(cp.AllDifferentExceptN(x, n).args) == str(cp.AllEqualExceptN(x, n).args) == "((x[0], x[1], x[2]), (3,))"
+
+    def test_varargs_nested_list(self):
+        a, b, c = x = cp.intvar(0, 9, shape=3)
+        for args in [(a, [b, c]), ([[a, b], [c]],), ([x[:2], c],)]:
+            for cls in (cp.AllDifferent, cp.AllDifferentExcept0, cp.AllEqual, cp.Circuit, cp.Increasing):
+                with pytest.raises(TypeError):
+                    cls(*args)
+        with pytest.raises(TypeError):
+            cp.AllDifferentExceptN([x], 3)
 
     def test_circuit(self):
         """
@@ -2409,8 +2432,8 @@ class TestTypeChecks:
 
         # test with list of n
         iv = cp.intvar(0, 4, shape=7)
-        assert not cp.Model([cp.AllEqualExceptN([iv], [7,8]), iv[0] != iv[1]]).solve()
-        assert cp.Model([cp.AllEqualExceptN([iv], [4, 1]), iv[0] != iv[1]]).solve()
+        assert not cp.Model([cp.AllEqualExceptN(iv, [7, 8]), iv[0] != iv[1]]).solve()
+        assert cp.Model([cp.AllEqualExceptN(iv, [4, 1]), iv[0] != iv[1]]).solve()
 
     def test_not_all_equal_exceptn(self):
         x = cp.intvar(lb=0, ub=3, shape=3)
