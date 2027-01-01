@@ -178,6 +178,7 @@ class TestGlobal:
         assert str(cp.AllDifferent(v for v in x).args) == "(x[0], x[1], x[2])"
         m = cp.intvar(0, 9, shape=(2, 2), name="m")
         assert str(cp.AllDifferent(m).args) == "(m[0,0], m[0,1], m[1,0], m[1,1])"
+        assert str(cp.AllDifferent(a, True, np.int64(2)).args) == "(x[0], 1, 2)"
         assert all(type(v) is int for v in cp.AllDifferent(np.array([1, 2])).args)
         for n in (3, np.int64(3), [3], np.array([3])):
             assert str(cp.AllDifferentExceptN(x, n).args) == str(cp.AllEqualExceptN(x, n).args) == "((x[0], x[1], x[2]), (3,))"

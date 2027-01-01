@@ -44,6 +44,7 @@ if TYPE_CHECKING:
     from cpmpy.expressions.variables import NDVarArray
 
 NP_TYPES: Final = frozenset({
+    bool,  # stored as 1/0 in integer arguments
     np.int8, np.int16, np.int32, np.int64,
     np.uint8, np.uint16, np.uint32, np.uint64,
     np.bool_
@@ -316,7 +317,7 @@ def is_star(arg):
 
 
 def npint2int(iter: Iterable[ExprLike]) -> tuple[int|Expression, ...]:
-    """Convert numpy values in iterable to Python integers, return as tuple."""
+    """Convert numpy values and bools in iterable to Python integers, return as tuple."""
     vals: tuple[int|Expression, ...] = tuple(int(el) if type(el) in NP_TYPES else el for el in iter)  # type: ignore  # it can't see we're removing the np.integers
     if any(issubclass(t, (list, tuple, np.ndarray)) for t in set(map(type, vals))):
         raise cp.exceptions.TypeError(f"Expected expressions and constants, got a list inside a list: {vals}")
