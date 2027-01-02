@@ -928,6 +928,19 @@ class TestSupportedSolvers:
         assert m.solve(solver=solver)
         assert m.objective_value() == 5
 
+    def test_objective_with_constant(self, solver):
+        x = cp.intvar(-2, 0)
+        b = cp.boolvar()
+
+        for expr, optimum in [(2 + x, 0), (x - 3, -5), (2 + x + ~b, 0)]:
+            m = cp.Model(minimize=expr)
+            try:
+                assert m.solve(solver=solver)
+            except NotSupportedError:
+                return
+            assert expr.value() == optimum
+            assert m.objective_value() == optimum
+
     def test_floatsum_objective(self, solver):
         if solver not in self._floatsum_supported_solvers:
             pytest.skip(f"{solver} does not support FloatSum objective")
