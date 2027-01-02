@@ -184,29 +184,31 @@ class CPM_highs(SolverInterface):
             col = self.solver_var(linexpr)
             return np.array([col], dtype=np.int32), np.array([1.0], dtype=np.float64), 0.0
 
-        elif isinstance(linexpr, Operator):  # sum or wsum (vars only in operand lists)
-            coeffs: npt.NDArray[np.float64]
+        elif isinstance(linexpr, Operator):  # sum or wsum
             if linexpr.name == "sum":
-                solvars = self.solver_vars(linexpr.args)
-                idx = np.array(solvars, dtype=np.int32)
-                coeffs = np.ones(idx.size, dtype=np.float64)
+                vs = linexpr.args
+                ws = np.ones(len(vs))
             elif linexpr.name == "wsum":
                 ws, vs = linexpr.args
-                solvars = self.solver_vars(vs)
-                idx = np.array(solvars, dtype=np.int32)
-                coeffs = np.asarray(ws, dtype=np.float64)
+                ws = np.asarray(ws, dtype=np.float64)
             else:
                 raise NotImplementedError(f"HiGHS: unexpected operator {linexpr}, please report on our issue tracker.")
 
+            # an objective can have numbers among its terms, e.g. 2 + x; those are not columns
+            const = sum(w * v for w, v in zip(ws, vs) if is_num(v))
+            terms = [(self.solver_var(v), w) for w, v in zip(ws, vs) if not is_num(v)]
+            idx = np.array([col for col, _ in terms], dtype=np.int32)
+            coeffs = np.array([w for _, w in terms], dtype=np.float64)
+
             # if columns are unique, just post
             if np.unique(idx).size == idx.size:
-                return idx, coeffs, 0.0
+                return idx, coeffs, const
 
             # merge duplicate columns
             new_idx, group = np.unique(idx, return_inverse=True)
             new_coeffs = np.bincount(group, weights=coeffs).astype(np.float64)
             sel = new_coeffs != 0  # keep only the non-zero vars
-            return new_idx[sel], new_coeffs[sel], 0.0
+            return new_idx[sel], new_coeffs[sel], const
 
         raise NotImplementedError(f"HiGHS: unexpected linear expression {linexpr}, please report on our issue tracker.")
 
@@ -333,8 +335,7 @@ class CPM_highs(SolverInterface):
                 csemap=self._csemap,
             )
             obj, flat_cons = flatten_objective(obj, csemap=self._csemap)
-            # only_positive_bv_wsum_const keeps the constant separate so it never ends up
-            # as a numeric element in the wsum vars list (which _row_from_linexpr cannot handle)
+            # rewrites ~bv into 1-bv, and returns the constant this adds separately
             obj, obj_const = only_positive_bv_wsum_const(obj)
 
             self.add(safe_cons + decomp_cons + flat_cons)
